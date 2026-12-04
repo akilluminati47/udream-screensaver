@@ -1,9 +1,9 @@
-/* "Watch it install": a drawn Windows 11 desktop that walks through the set-up steps: the download and Windows'
-   warning, the setup, the settings' Preview, a render goal, then the screen saver. The dreams are fractal flames
-   drawn live (Scott Draves's algorithm, the one the Electric Sheep render with). Seek-safe: any moment is the
-   start state plus every event up to it, so the chapter buttons, the steps list and the loop all jump exactly.
-   Drawn at 1280 x 800 and scaled; in a narrow box it zooms to the part that matters. Nothing runs until it's
-   opened. */
+/* "Watch it install": a drawn Windows 11 desktop that walks through the set-up as a new user meets it: the
+   download and Windows' warning, the setup, the settings with no dreams yet, a render goal and Start, an hour or
+   two later Preview, then the screen saver. The dreams are clips of real renders (docs/dreams, made by
+   tools/make_demo_clips.py). Seek-safe: any moment is the start state plus every event up to it, so the chapter
+   buttons, the steps list and the loop all jump exactly. Drawn at 1280 x 800 and scaled; in a narrow box it
+   zooms to the part that matters. Nothing runs or loads until it's opened. */
 (function () {
   "use strict";
   var details = document.getElementById("demo");
@@ -11,19 +11,25 @@
   details.classList.add("demo-on");
 
   var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var W = 1280, H = 800, END = 50000;        // at the end the demo folds itself away; opening it plays it again
+  var W = 1280, H = 800;
   var STEPS = [
     { at: 0, still: 7200, text: "Download. Run it. Install." },
     { at: 11000, still: 12400, text: "Finish: Use as my screen saver." },
-    { at: 16000, still: 19800, text: "Settings: Preview." },
-    { at: 23500, still: 29600, text: "Render: a Goal, then Start." },
-    { at: 34500, still: 46200, text: "Walk away. It dreams." }
+    { at: 15000, still: 24200, text: "Render: a Goal, then Start." },
+    { at: 30000, still: 36400, text: "Later: Preview your dreams." },
+    { at: 41000, still: 52000, text: "Walk away. It dreams." }
   ];
   // where to look when the box is too small for the whole screen: x, y, w, h
   var F = {
     all: [0, 0, W, H], desk: [0, 0, 620, 400], smart: [370, 140, 540, 450], uac: [380, 240, 520, 330],
-    setup: [346, 110, 588, 500], set: [340, 44, 600, 660], render: [350, 420, 580, 280]
+    setup: [346, 110, 588, 500], set: [340, 44, 600, 660], top: [350, 50, 580, 230], render: [350, 420, 580, 280],
+    time: [400, 210, 480, 260]
   };
+  // the dreams: when each clip plays (P: Preview, WK: the screen saver after walking away); the demo ends with it
+  var P0 = 33400, P1 = 40350, WK = 45600, END = WK + 12200;
+  var CLIPS = [{ id: "d-v-prev", file: "preview", t0: P0, t1: P1 }, { id: "d-v-walk", file: "walk", t0: WK, t1: END }];
+  // the render's first frames (R0), the time-lapse (TL0-TL1), the settings again (LATER), the walk-away's ten minutes
+  var R0 = 22400, TL0 = 27000, TL1 = 29800, LATER = 31700, WC0 = 43800;
   var verEl = document.querySelector(".ver"), VER = verEl && /\d+\.\d+\.\d+/.exec(verEl.textContent);
   VER = VER ? VER[0] : "1.2.1";
 
@@ -85,7 +91,7 @@
     return '<div class="win set" id="d-set">' + bar("uDream Screensaver", CLOSE) + '<div class="body">' +
       gb("Dreams", 7, 4, 308, 44) +
       lt("Folders", 14, 18, 40) + ed("C:\\ProgramData\\uDream\\Dreams;C:\\ProgramData\\ElectricSheep\\content\\mpeg", 58, 16, 198) +
-      pb("Add...", 260, 15, 48) + lt("172 dreams found (60 loops)", 58, 33, 250) +
+      pb("Add...", 260, 15, 48) + lt("", 58, 33, 250, "d-found") +
       gb("Screens", 7, 52, 308, 64) +
       lt("Use", 14, 66, 40) + cb("All screens", 58, 64, 90) + lt("Layout", 164, 66, 44) + cb("Independent", 210, 64, 98) +
       lt("Wide", 14, 82, 40) + cb("Fill", 58, 80, 90) + lt("Tall", 164, 82, 44) + cb("Turn 90&deg;", 210, 80, 98) +
@@ -179,8 +185,13 @@
         '<p class="more">Show more details</p>' +
         '<footer><span class="yes" id="d-yes">Yes</span><span>No</span></footer></div></div>' +
 
+      // while the clock flies: the time, big
+      '<div class="lapse" id="d-lapse"><b id="d-lapse-t"></b><span>Rendering in the background</span></div>' +
+
       // the screen saver, over everything; any key ends a preview
-      '<div class="dream" id="d-dream"><canvas id="d-flame" width="' + FW + '" height="' + FH + '"></canvas></div>' +
+      '<div class="dream" id="d-dream">' + CLIPS.map(function (c) {
+        return '<video id="' + c.id + '" src="dreams/' + c.file + '.mp4" poster="dreams/' + c.file + '.jpg" muted playsinline preload="none"></video>';
+      }).join("") + "</div>" +
       '<div class="key" id="d-key">any key</div>' +
 
       '<svg class="cursor" id="d-cursor" viewBox="0 0 22 30" aria-hidden="true"><path d="M1.5 1.5V23L6.9 17.9L10.6 26.3L14.2 24.7L10.6 16.5H18.2Z" ' +
@@ -203,7 +214,8 @@
   var READY = "Start renders dreams in HD on your GPU.";
   function reset() {
     $("d-file").classList.remove("on", "sel");
-    on("d-short", false);
+    $("d-short").classList.remove("on", "sel");
+    text("d-found", "No dreams found there.");
     on("d-ss", false);
     $("d-ss").dataset.page = "warn";
     cls("d-run", "pressed", false);
@@ -227,6 +239,7 @@
     cls("d-pause", "off", true);
     cls("d-stop", "off", true);
     $("d-key").classList.remove("on", "down");
+    on("d-lapse", false);
     cls("d-cursor", "gone", false);
     ["d-tb-setup", "d-tb-set", "d-dim"].forEach(function (id) { on(id, false); });
     focus = F.desk;
@@ -272,267 +285,123 @@
   at(14200, function () { on("d-setup", false); on("d-tb-setup", false); on("d-short", true); focus = F.desk; layout(); });
   at(15000, function () { on("d-set", true); on("d-tb-set", true); focus = F.set; layout(); });
 
-  // 3. In the settings, press Preview: a dream on the whole screen, until a key
-  move(16000, 16800, "d-prev");
-  click(17000);
-  at(17000, function () { cls("d-prev", "pressed", true); });
-  at(17150, function () { cls("d-prev", "pressed", false); cls("d-cursor", "gone", true); });
-  at(21600, function () { on("d-key", true); });
-  at(22000, function () { cls("d-key", "down", true); });
-  at(22350, function () { $("d-key").classList.remove("on", "down"); });
-  at(22450, function () { cls("d-cursor", "gone", false); });
-
-  // 4. Render: a Goal, then Start
-  at(23500, look(F.render));
-  move(23600, 24300, "d-goal");
-  click(24500);
-  at(24500, function () { cls("d-goal", "focus", true); cls("d-prev", "def", false); cls("d-ok", "def", true); });
-  at(24900, function () { goal("4"); });
-  at(25150, function () { goal("40"); });
-  move(25500, 26200, "d-start");
-  click(26400);
-  at(26400, function () { cls("d-start", "pressed", true); cls("d-goal", "focus", false); });
-  at(26550, function () {
+  // 3. The settings, new: no dreams yet. A look round, then a Goal and Start; OK, and it renders on its own
+  move(15500, 16500, ["d-found", -150]);
+  at(16000, look(F.top));
+  move(17300, 18200, ["d-rstat", -150]);
+  at(17300, look(F.render));
+  move(18900, 19600, "d-goal");
+  click(19800);
+  at(19800, function () { cls("d-goal", "focus", true); cls("d-prev", "def", false); cls("d-ok", "def", true); });
+  at(20200, function () { goal("4"); });
+  at(20450, function () { goal("40"); });
+  move(20800, 21500, "d-start");
+  click(21700);
+  at(21700, function () { cls("d-start", "pressed", true); cls("d-goal", "focus", false); });
+  at(21850, function () {
     cls("d-start", "pressed", false);
     cls("d-start", "off", true);
     cls("d-pause", "off", false);
     cls("d-stop", "off", false);
     text("d-gnote", "of 1067 dreams");
   });
+  at(24600, look(F.set));
+  move(24600, 25400, "d-ok");
+  click(25600);
+  at(25600, function () { cls("d-ok", "pressed", true); });
+  at(25800, function () { on("d-set", false); on("d-tb-set", false); cls("d-ok", "pressed", false); focus = F.time; layout(); });
+  move(25900, 26700, [1190, 650]);
+  at(26900, function () { cls("d-cursor", "gone", true); });
+  at(TL0 - 300, function () { on("d-lapse", true); });
+  at(TL1 + 500, function () { on("d-lapse", false); });
 
-  // 5. Walk away: OK, the pointer rests, the minutes pass, it dreams
-  at(34500, look(F.set));
-  move(34600, 35300, "d-ok");
-  click(35500);
-  at(35500, function () { cls("d-ok", "pressed", true); });
-  at(35700, function () { on("d-set", false); on("d-tb-set", false); focus = F.all; layout(); });
-  move(35900, 36900, [1190, 650]);
-  at(37100, function () { cls("d-cursor", "gone", true); });
+  // 4. Later (the clock runs on): the shortcut opens the settings, dreams found; Preview plays them until a key
+  at(30000, function () { cls("d-cursor", "gone", false); focus = F.desk; layout(); });
+  move(30200, 31000, "d-short");
+  click(31150); click(31330);
+  at(31150, function () { cls("d-short", "sel", true); });
+  at(31700, function () {
+    cls("d-short", "sel", false);
+    text("d-found", "6 dreams found (3 loops)");
+    goal("40");
+    cls("d-prev", "def", true);
+    cls("d-ok", "def", false);
+    on("d-set", true); on("d-tb-set", true); focus = F.set; layout();
+  });
+  move(32300, 33000, "d-prev");
+  click(33200);
+  at(33200, function () { cls("d-prev", "pressed", true); });
+  at(33350, function () { cls("d-prev", "pressed", false); cls("d-cursor", "gone", true); });
+  at(P1 - 850, function () { on("d-key", true); });
+  at(P1 - 450, function () { cls("d-key", "down", true); });
+  at(P1, function () { $("d-key").classList.remove("on", "down"); });
+  at(P1 + 100, function () { cls("d-cursor", "gone", false); });
+
+  // 5. Walk away: OK, the pointer rests, ten minutes pass, it dreams
+  at(41000, look(F.set));
+  move(41100, 41800, "d-ok");
+  click(42000);
+  at(42000, function () { cls("d-ok", "pressed", true); });
+  at(42200, function () { on("d-set", false); on("d-tb-set", false); focus = F.all; layout(); });
+  move(42400, 43400, [1190, 650]);
+  at(43600, function () { cls("d-cursor", "gone", true); });
 
   E.sort(function (a, b) { return a[0] - b[0]; });
 
-  // the render, from T: the batch starts, renders a loop's frames (sped up), encodes it, starts the next
-  var R0 = 27200, ENC = 31500, R1 = 32300, FPS = 320 / (ENC - R0);
+  // the render, from T: the batch starts and renders the first loop (sped up). Hours later: 6 of 40, on an edge
   function render(t) {
-    if (t < 26550) return null;
-    var eta = ", about 12 h left (3.1 s a frame)";
+    if (t < 21850) return null;
+    var fps = " (3.1 s a frame)";
     if (t < R0) return ["Starting...", "You have 0 of 40 dreams", 0];
-    if (t < ENC) return ["Rendering dream 31877: frame " + (1 + Math.floor((t - R0) * FPS * 0.997)) + " of 320", "You have 0 of 40 dreams" + eta, 0];
-    if (t < R1) return ["Encoding dream 31877...", "You have 0 of 40 dreams" + eta, 0];
-    return ["Rendering dream 31877 \u2192 32286: frame " + Math.min(320, 1 + Math.floor((t - R1) * FPS)) + " of 320",
-            "You have 1 of 40 dreams" + eta, 1 / 40];
+    if (t < LATER) return ["Rendering dream 32625: frame " + Math.min(320, 1 + Math.floor((t - R0) * 0.04)) + " of 320",
+                           "You have 0 of 40 dreams, about 11 h left" + fps, 0];
+    return ["Rendering dream 32623 \u2192 32609: frame " + (141 + Math.floor((t - LATER) / 3100)) + " of 320",
+            "You have 6 of 40 dreams, about 9 h left" + fps, 6 / 40];
   }
-  function clock(t) {
-    var m = t < 37300 ? 24 : Math.min(34, 24 + Math.floor((t - 37300) / 160));
-    return "10:" + m + " AM";
-  }
-
-  // ------------------------------------------------------------------ the dreams: fractal flames, drawn live
-
-  var FW = 352, FH = 220, LOOP = 5333;        // a loop turns once in 160 frames at 30 fps, as the sheep do
-  var P0 = 17300, P1 = 22350, WK = 39000, E0 = 44000, E1 = 48500;
-  function dreamAt(t) {                       // what's on the screen saver at t, or null
-    if (t >= P0 && t < P1)
-      return { cover: span(t, P0, P0 + 250) * (1 - span(t, 22000, P1)), glow: span(t, P0 + 150, P0 + 1150),
-               a: "prev", ta: 0.4 + 2 * Math.PI * (t - P0) / LOOP };
-    if (t < WK) return null;
-    var u = t - WK, s = { cover: span(t, WK, WK + 600), glow: span(t, WK + 400, WK + 1400), a: "one", ta: 2 * Math.PI * u / LOOP };
-    if (t >= E0) { s.b = "two"; s.tb = 2 * Math.PI * (t - E0) / LOOP; s.k = ease(span(t, E0, E1)); }
-    return s;
+  function clock(t) {                         // 10:24; an hour and three quarters flies by; then ten minutes
+    var m = 10 * 60 + 24 + (t >= 21000 ? 1 : 0);
+    if (t >= TL0) m += Math.min(105, Math.floor((t - TL0) / ((TL1 - TL0) / 105)));
+    if (t >= WC0) m += Math.min(10, Math.floor((t - WC0) / 160));
+    var h = Math.floor(m / 60), mm = m % 60;
+    return (h % 12 || 12) + ":" + (mm < 10 ? "0" : "") + mm + (h < 12 ? " AM" : " PM");
   }
 
-  var VARS = 17, MAXV = 3, THETA = { 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1, 11: 1 };
-  function hexes(list) {                      // a palette of 256 colours through the given stops
-    var p = new Float32Array(256 * 3);
-    var c = list.map(function (h) { return [parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16), parseInt(h.substr(5, 2), 16)]; });
-    for (var i = 0; i < 256; i++) {
-      var u = i / 255 * (c.length - 1), k = Math.min(c.length - 2, Math.floor(u)), f = u - k;
-      for (var j = 0; j < 3; j++) p[i * 3 + j] = c[k][j] + (c[k + 1][j] - c[k][j]) * f;
-    }
-    return p;
-  }
-  function genome(seed) {                     // a random flame, as the sheep's first generation were: 2-3 xforms
-    var s = seed * 2654435761 | 0 || 1;
-    function u() { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }
-    for (var z = 0; z < 5; z++) u();
-    var n = 2 + Math.floor(u() * 2), xf = [];
-    for (var i = 0; i < n; i++) {
-      var v = {}, k = 1 + Math.floor(u() * 2), sum = 0, key;
-      for (var j = 0; j < k; j++) v[Math.floor(u() * VARS)] = 0.3 + u() * 0.7;
-      for (key in v) sum += v[key];
-      for (key in v) v[key] = +(v[key] / sum).toFixed(3);
-      xf.push({ w: +(0.25 + u()).toFixed(3), color: n > 1 ? i / (n - 1) : 0,
-                c: [0, 0, 0, 0, 0, 0].map(function () { return +(u() * 2 - 1).toFixed(3); }), v: v });
-    }
-    return { xf: xf };
-  }
-  function turn(x, th) {                      // a loop: every xform's linear part turned by th
-    if (!x) return null;
-    var cs = Math.cos(th), sn = Math.sin(th), c = x.c;
-    return { w: x.w, color: x.color, v: x.v,
-             c: [cs * c[0] - sn * c[1], sn * c[0] + cs * c[1], cs * c[2] - sn * c[3], sn * c[2] + cs * c[3], c[4], c[5]] };
-  }
-  function pose(a, ta, b, tb, k) {            // an edge: genome a turning into b, k of the way
-    var n = Math.max(a.xf.length, b ? b.xf.length : 0), out = [];
-    for (var i = 0; i < n; i++) {
-      var x = turn(a.xf[i], ta), y = b ? turn(b.xf[i], tb) : null;
-      if (!b || k <= 0) { if (x) out.push(x); }
-      else if (k >= 1) { if (y) out.push(y); }
-      else if (x && y) {
-        var v = {}, key;
-        for (key in x.v) v[key] = (v[key] || 0) + x.v[key] * (1 - k);
-        for (key in y.v) v[key] = (v[key] || 0) + y.v[key] * k;
-        out.push({ w: x.w + (y.w - x.w) * k, color: x.color + (y.color - x.color) * k, v: v,
-                   c: x.c.map(function (q, j) { return q + (y.c[j] - q) * k; }) });
-      } else if (x) out.push({ w: x.w * (1 - k), color: x.color, v: x.v, c: x.c });
-      else out.push({ w: y.w * k, color: y.color, v: y.v, c: y.c });
-    }
-    return out;
-  }
-  function vary(id, w, tx, ty, r2, rr, th, o, u) {   // one variation of the point, added into o
-    var a, b, PI = Math.PI;
-    switch (id) {
-      case 0: o[0] += w * tx; o[1] += w * ty; break;                                   // linear
-      case 1: o[0] += w * Math.sin(tx); o[1] += w * Math.sin(ty); break;               // sinusoidal
-      case 2: o[0] += w * tx / r2; o[1] += w * ty / r2; break;                         // spherical
-      case 3: a = Math.sin(r2); b = Math.cos(r2); o[0] += w * (tx * a - ty * b); o[1] += w * (tx * b + ty * a); break;   // swirl
-      case 4: o[0] += w * (tx - ty) * (tx + ty) / rr; o[1] += w * 2 * tx * ty / rr; break;   // horseshoe
-      case 5: o[0] += w * th / PI; o[1] += w * (rr - 1); break;                       // polar
-      case 6: o[0] += w * rr * Math.sin(th + rr); o[1] += w * rr * Math.cos(th - rr); break;   // handkerchief
-      case 7: o[0] += w * rr * Math.sin(th * rr); o[1] -= w * rr * Math.cos(th * rr); break;   // heart
-      case 8: a = th / PI; o[0] += w * a * Math.sin(PI * rr); o[1] += w * a * Math.cos(PI * rr); break;   // disc
-      case 9: o[0] += w / rr * (Math.cos(th) + Math.sin(rr)); o[1] += w / rr * (Math.sin(th) - Math.cos(rr)); break;   // spiral
-      case 10: o[0] += w * Math.sin(th) / rr; o[1] += w * rr * Math.cos(th); break;   // hyperbolic
-      case 11: o[0] += w * Math.sin(th) * Math.cos(rr); o[1] += w * Math.cos(th) * Math.sin(rr); break;   // diamond
-      case 12: a = Math.sqrt(rr); b = Math.atan2(ty, tx) / 2 + (u() < 0.5 ? PI : 0);   // julia
-               o[0] += w * a * Math.cos(b); o[1] += w * a * Math.sin(b); break;
-      case 13: a = 4 / (r2 + 4); o[0] += w * a * tx; o[1] += w * a * ty; break;       // bubble
-      case 14: a = 2 / (rr + 1); o[0] += w * a * ty; o[1] += w * a * tx; break;       // fisheye
-      case 15: a = Math.exp(tx - 1); b = PI * ty; o[0] += w * a * Math.cos(b); o[1] += w * a * Math.sin(b); break;   // exponential
-      case 16: o[0] += w * Math.sin(tx); o[1] += w * ty; break;                       // cylinder
-    }
-  }
-  function Flames(W, H) {                     // the chaos game into a histogram, then log density and gamma
-    var hist = new Float32Array(W * H * 4), img = null, pick = new Uint8Array(256), o = [0, 0];
-    var C = new Float64Array(48), COL = new Float64Array(8), VID = new Int8Array(MAXV * 8), VW = new Float64Array(MAXV * 8);
-    var NV = new Int8Array(8), NT = new Int8Array(8), seed = 0x2545f491;
-    function load(xfs) {
-      var tot = 0, n = Math.min(8, xfs.length), i, k;
-      for (i = 0; i < n; i++) {
-        var x = xfs[i], m = 0, key;
-        tot += x.w;
-        for (k = 0; k < 6; k++) C[i * 6 + k] = x.c[k];
-        COL[i] = x.color;
-        NT[i] = 0;
-        for (key in x.v) if (m < MAXV && x.v[key]) { VID[i * MAXV + m] = +key; VW[i * MAXV + m] = x.v[key]; m++; if (THETA[key]) NT[i] = 1; }
-        NV[i] = m;
-      }
-      for (i = 0; i < 256; i++) {
-        var acc = 0;
-        for (k = 0; k < n - 1; k++) { acc += xfs[k].w / tot; if ((i + 0.5) / 256 < acc) break; }
-        pick[i] = k;
-      }
-    }
-    // n points of the chaos game, on top of what's there faded by keep (a little motion blur, as the sheep have)
-    function splat(xfs, pal, cam, n, keep, plot) {
-      var i, s = seed;
-      if (!plot) {
-        if (keep <= 0) hist.fill(0);
-        else for (i = 0; i < hist.length; i++) hist[i] *= keep;
-      }
-      load(xfs);
-      function u() { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }
-      var sc = plot ? 0 : cam.s, ox = plot ? 0 : W / 2 - cam.cx * sc, oy = plot ? 0 : H / 2 - cam.cy * sc;
-      var x = u() * 2 - 1, y = u() * 2 - 1, col = u();
-      for (i = -20; i < n; i++) {
-        var f = pick[(u() * 256) | 0], p6 = f * 6, vo = f * MAXV;
-        var tx = C[p6] * x + C[p6 + 2] * y + C[p6 + 4], ty = C[p6 + 1] * x + C[p6 + 3] * y + C[p6 + 5];
-        var r2 = tx * tx + ty * ty + 1e-12, rr = Math.sqrt(r2), th = NT[f] ? Math.atan2(tx, ty) : 0;
-        o[0] = 0; o[1] = 0;
-        for (var m = 0; m < NV[f]; m++) vary(VID[vo + m], VW[vo + m], tx, ty, r2, rr, th, o, u);
-        x = o[0]; y = o[1];
-        if (!(x > -1e9 && x < 1e9 && y > -1e9 && y < 1e9)) { x = u() * 2 - 1; y = u() * 2 - 1; }
-        col = (col + COL[f]) * 0.5;
-        if (i < 0) continue;
-        if (plot) { plot(x, y); continue; }
-        var px = (x * sc + ox) | 0, py = (y * sc + oy) | 0;
-        if (px < 0 || py < 0 || px >= W || py >= H) continue;
-        var h = (py * W + px) * 4, q = (col * 255.99 | 0) * 3;
-        hist[h] += pal[q]; hist[h + 1] += pal[q + 1]; hist[h + 2] += pal[q + 2]; hist[h + 3] += 1;
-      }
-      seed = s;
-    }
-    function show(ctx, density) {
-      if (!img) img = ctx.createImageData(W, H);
-      var d = img.data, k2 = 1 / density, ig = 1 / 2.5;
-      for (var i = 0; i < hist.length; i += 4) {
-        var a = hist[i + 3];
-        if (a > 0.01) {
-          var g = Math.pow(Math.log(1 + a * k2) / Math.LN10, ig) / a;
-          d[i] = hist[i] * g; d[i + 1] = hist[i + 1] * g; d[i + 2] = hist[i + 2] * g;
-        } else d[i] = d[i + 1] = d[i + 2] = 0;
-        d[i + 3] = 255;
-      }
-      ctx.putImageData(img, 0, 0);
-    }
-    function fit(poses) {                     // a camera that holds every pose given (a loop's turns, or one moment)
-      var xs = [], ys = [];
-      poses.forEach(function (xfs) { splat(xfs, null, null, 24000 / poses.length, 1, function (x, y) { xs.push(x); ys.push(y); }); });
-      xs.sort(function (p, q) { return p - q; });
-      ys.sort(function (p, q) { return p - q; });
-      var lo = Math.floor(xs.length * 0.03), hi = Math.floor(xs.length * 0.97);
-      var x0 = xs[lo], x1 = xs[hi], y0 = ys[lo], y1 = ys[hi];
-      return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, s: Math.min(W / (x1 - x0), H / (y1 - y0)) * 0.9 };
-    }
-    return { splat: splat, show: show, fit: fit };
-  }
+  // ------------------------------------------------------------------ the dreams: clips of real renders
 
-  var flames = null, D = null, ctx = null, pts = 40000, lastDream = -1e9, palMix = new Float32Array(768);
-  function dreams() {                         // made when first needed
-    if (D) return D;
-    flames = Flames(FW, FH);
-    ctx = $("d-flame").getContext("2d");
-    function make(seed, stops) {
-      var g = genome(seed), turns = [];
-      for (var i = 0; i < 6; i++) turns.push(pose(g, i * Math.PI / 3));
-      g.pal = hexes(stops);
-      g.cam = flames.fit(turns);
-      return g;
+  // which clip covers the screen at t, how much (it fades in from black; Preview ends with the key), and where in it
+  function dreamAt(t) {
+    for (var i = 0; i < CLIPS.length; i++) {
+      var c = CLIPS[i];
+      if (t >= c.t0 && t < c.t1) return { clip: c, at: (t - c.t0) / 1000, cover: span(t, c.t0, c.t0 + (i ? 600 : 250)) };
     }
-    D = { prev: make(17, ["#0b0f3a", "#2b6cff", "#44aaff", "#3ddc84", "#fff3a0"]),
-          one: make(1, ["#1a0630", "#7b2ff7", "#ff4fa3", "#ffb347", "#fff4d6"]),
-          two: make(60, ["#04202e", "#0f8fa8", "#3ddc84", "#c8ff6a", "#ffffff"]) };
-    // the edge's camera: fitted at nine moments, so the dream fills the screen all the way across
-    D.edgeCams = [];
-    for (var j = 0; j <= 8; j++) {
-      var t = E0 + (E1 - E0) * j / 8, s = dreamAt(t);
-      D.edgeCams.push(j === 0 ? D.one.cam : j === 8 ? D.two.cam : flames.fit([pose(D.one, s.ta, D.two, s.tb, s.k)]));
-    }
-    return D;
+    return null;
   }
+  // the clips follow the demo's clock: they play while it plays, and a jump or a drift of a third of a second moves them
   function dream(t, force) {
-    var s = dreamAt(t), box = $("d-dream");
+    var s = dreamAt(t), box = $("d-dream"), go = running();
     style(box, "opacity", s ? s.cover.toFixed(3) : "0");
     style(box, "visibility", s && s.cover > 0 ? "visible" : "hidden");
-    if (!s || s.cover <= 0) { lastDream = -1e9; return; }
-    style($("d-flame"), "opacity", s.glow.toFixed(3));
-    if (!force && Math.abs(t - lastDream) < 33) return;    // about 30 drawings a second
-    var fresh = force || Math.abs(t - lastDream) > 250;
-    lastDream = t;
-    var d = dreams(), a = d[s.a], b = s.b ? d[s.b] : null, k = s.k || 0, pal = a.pal, cam = a.cam;
-    if (b && k > 0) {
-      for (var i = 0; i < 768; i++) palMix[i] = a.pal[i] + (b.pal[i] - a.pal[i]) * k;
-      pal = palMix;
-      var e = clamp((t - E0) / (E1 - E0), 0, 1) * 8, j0 = Math.min(7, Math.floor(e)), f = e - j0;
-      var c0 = d.edgeCams[j0], c1 = d.edgeCams[j0 + 1];
-      cam = { cx: c0.cx + (c1.cx - c0.cx) * f, cy: c0.cy + (c1.cy - c0.cy) * f, s: c0.s * Math.pow(c1.s / c0.s, f) };
-    }
-    var n = fresh ? pts * 2 : pts, keep = fresh ? 0 : 0.5, t0 = performance.now();
-    flames.splat(pose(a, s.ta, b, s.tb, k), pal, cam, n, keep);
-    var ms = performance.now() - t0;
-    if (!fresh) pts = Math.round(clamp(pts * (ms > 9 ? 0.85 : ms < 5 ? 1.1 : 1), 15000, 90000));
-    flames.show(ctx, (fresh ? n : pts / (1 - keep)) / (FW * FH) * 0.5);
+    CLIPS.forEach(function (c) {
+      var v = $(c.id), mine = !!s && s.clip === c;
+      cls(c.id, "on", mine);
+      if (!mine) { if (!v.paused) v.pause(); return; }
+      var want = Math.min(s.at, (v.duration || 99) - 0.05);
+      if (force || Math.abs(v.currentTime - want) > 0.33) { try { v.currentTime = want; } catch (e) { /* not loaded yet */ } }
+      if (go && v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+      else if (!go && !v.paused) v.pause();
+    });
   }
+  // a clip still loading holds the demo (at most 4 s) instead of letting it run on without its picture
+  var held = 0;
+  function waiting(dt) {
+    var s = dreamAt(T);
+    if (!s) { held = 0; return false; }
+    var v = $(s.clip.id);
+    if (v.error || v.readyState >= 3 || held > 4000) return false;
+    held += dt;
+    return true;
+  }
+  function loadDreams() { CLIPS.forEach(function (c) { var v = $(c.id); v.preload = "auto"; v.load(); }); }
 
   // ------------------------------------------------------------------ positions and tweens
 
@@ -541,7 +410,14 @@
     while (el && el !== stage) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; }
     return [x, y];
   }
-  function resolve() { targets = M.map(function (m) { return typeof m[2] === "string" ? center($(m[2])) : m[2]; }); }
+  function resolve() {                        // a target: an element's id, [id, dx] (left of a wide label's centre), or [x, y]
+    targets = M.map(function (m) {
+      var g = m[2];
+      if (typeof g === "string") return center($(g));
+      if (typeof g[0] === "string") { var c = center($(g[0])); return [c[0] + g[1], c[1]]; }
+      return g;
+    });
+  }
   function ease(k) { return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function span(t, a, b) { return clamp((t - a) / (b - a), 0, 1); }
@@ -587,6 +463,7 @@
       width($("d-rbar"), r[2]);
     } else width($("d-rbar"), 0);
     text("d-clock", clock(T));
+    text("d-lapse-t", clock(T));
     dream(T, force);
     var c = 0;
     while (c + 1 < STEPS.length && T >= STEPS[c + 1].at) c++;
@@ -634,8 +511,9 @@
   function tick(now) {
     raf = 0;
     if (!running()) return;
-    T += lastNow ? Math.min(100, now - lastNow) : 0;
+    var dt = lastNow ? Math.min(100, now - lastNow) : 0;
     lastNow = now;
+    if (!waiting(dt)) T += dt;
     while (next < E.length && E[next][0] <= T) E[next++][1](false);
     frame(false);
     if (T >= END) {                           // the whole flow has played: fold away, ready to play again
@@ -651,6 +529,7 @@
     playBtn.classList.toggle("paused", !playing);
     playBtn.setAttribute("aria-label", playing ? "Pause" : "Play");
     steps.classList.toggle("playing", details.open);
+    if (built) dream(T, false);
     if (running() && !raf) { lastNow = 0; raf = requestAnimationFrame(tick); }
   }
   function jump(i) {
@@ -666,6 +545,8 @@
     stage.innerHTML = html();
     box.appendChild(stage);
     cursor = $("d-cursor");
+    loadDreams();
+    CLIPS.forEach(function (c) { $(c.id).addEventListener("loadeddata", function () { dream(T, true); }); });
     STEPS.forEach(function (s, i) {
       var b = document.createElement("button");
       b.type = "button";

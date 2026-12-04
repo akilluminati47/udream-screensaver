@@ -216,9 +216,10 @@
 .uac footer span.yes.hover { background: #1975c5; }
 .uac footer span.yes.pressed { background: #00539c; }
 
-/* the screen saver: a dream over everything, drawn live (demo.js); any key ends the preview */
+/* the screen saver: a dream over everything, cut from real renders (demo.js); any key ends the preview */
 .dream { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; z-index: 45; background: #000; opacity: 0; visibility: hidden; }
-.dream canvas { display: block; width: 100%; height: 100%; }
+.dream video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+.dream video.on { display: block; }
 .key { position: absolute; left: 50%; bottom: 70px; z-index: 46; margin-left: -62px; width: 124px; height: 58px; border-radius: 10px;
        display: grid; place-items: center; background: #f4f6f8; color: #333; font: 600 15px/1 "Segoe UI", sans-serif;
        box-shadow: 0 5px 0 #b9c1c9, 0 10px 24px rgba(0, 0, 0, 0.5);
@@ -226,6 +227,16 @@
        transition: opacity 0.2s, transform 0.25s, visibility 0s 0.25s, box-shadow 0.08s; }
 .key.on { opacity: 1; visibility: visible; transform: none; transition: opacity 0.2s, transform 0.25s, box-shadow 0.08s; }
 .key.on.down { transform: translateY(4px); box-shadow: 0 1px 0 #b9c1c9, 0 6px 14px rgba(0, 0, 0, 0.5); }
+
+/* while the clock flies (the render runs on its own): the time, big, over the desktop */
+.lapse { position: absolute; left: 440px; top: 250px; z-index: 30; width: 400px; padding: 22px 0 20px; border-radius: 16px;
+         text-align: center; color: #1a1a1a; font-family: "Segoe UI", sans-serif;
+         background: rgba(255, 255, 255, 0.78); box-shadow: 0 12px 40px rgba(0, 50, 90, 0.18);
+         opacity: 0; visibility: hidden; transform: translateY(12px);
+         transition: opacity 0.35s, transform 0.35s, visibility 0s 0.35s; }
+.lapse.on { opacity: 1; visibility: visible; transform: none; transition: opacity 0.35s, transform 0.35s; }
+.lapse b { display: block; font-size: 64px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.lapse span { display: block; margin-top: 6px; font-size: 19px; color: #3b4a57; }
 
 /* the pointer, and what a click leaves */
 .cursor { position: absolute; left: 0; top: 0; width: 22px; height: 30px; z-index: 50; will-change: transform; pointer-events: none; transition: opacity 0.3s; }
