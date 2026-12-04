@@ -203,6 +203,8 @@ bool Collect(HWND d, Config &c) {
 
 INT_PTR CALLBACK Proc(HWND d, UINT m, WPARAM w, LPARAM l) {
     State *st = reinterpret_cast<State *>(GetWindowLongPtrW(d, DWLP_USER));
+    // Controls talk before WM_INITDIALOG: the Goal's arrows write its number into it as they're made (EN_CHANGE).
+    if (!st && m != WM_INITDIALOG) return FALSE;
     switch (m) {
     case WM_INITDIALOG:
         st = reinterpret_cast<State *>(l);
