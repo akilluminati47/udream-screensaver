@@ -348,21 +348,14 @@ footer .ver { color: var(--ink); }
         <li>Render: set a <span class="ui">Goal</span>, press <span class="ui">Start</span>.<span class="note">Nothing else to install.</span></li>
         <li>Walk away. It dreams.</li>
       </ol>
-      <details class="demo" id="demo" hidden>
+      <details class="demo" id="demo">
         <summary>Watch it install <span class="len">50 seconds</span></summary>
-        <div class="screen"><video id="demo-video" data-src="demo.mp4" data-poster="demo.jpg" muted playsinline preload="none"></video></div>
+        <div class="screen-box" id="screen-box"></div>
         <div class="demo-bar">
           <button class="demo-play" id="demo-play" type="button" aria-label="Pause"></button>
           <div class="demo-chapters" id="demo-chapters"></div>
         </div>
         <p class="demo-cap" id="demo-cap"></p>
-        <!-- the film's chapters (one per step) and captions, in seconds -->
-        <script id="demo-script" type="application/json">
-        {"filmed": false,
-         "chapters": [0, 12, 20, 32, 42],
-         "captions": [[0, "Run uDream-Setup.exe."], [12, "Finish: use it as the screen saver."], [20, "The settings: Preview."],
-                      [32, "Render: a goal, then Start."], [42, "Dreaming."]]}
-        </script>
       </details>
     </div>
   </section>

@@ -1,47 +1,241 @@
-/* The demo: a film of the real setup and settings (Windows Sandbox), folded under the steps. */
-.demo { margin-top: 1.6rem; }
-.demo summary {
+/* "Watch it install": a drawn Windows 11 desktop (demo.js). The stage is drawn at 1280 x 800 and scaled to
+   fit, so it stays sharp at any width. Shapes and names mimic Windows 11 without its logo or wallpaper; the
+   setup and the settings are drawn from their real layouts (installer/setup.cpp, player/src/app.rc). */
+
+.demo { display: none; margin-top: 1.4rem; }
+.demo.demo-on { display: block; }
+.demo > summary {
   display: inline-flex; align-items: center; gap: 0.7rem;
-  padding: 0.65rem 1.4rem 0.65rem 1.1rem;
+  min-height: 3rem; padding: 0.45rem 1.3rem 0.45rem 0.45rem;
   border-radius: 999px;
   background: #e8f4ff; color: var(--deep);
   font-weight: 600; cursor: pointer; list-style: none;
+  -webkit-tap-highlight-color: transparent;
 }
-.demo summary::-webkit-details-marker { display: none; }
-.demo summary::before {          /* a play triangle; a down chevron once open */
-  content: ""; width: 0; height: 0;
-  border-style: solid; border-width: 0.42em 0 0.42em 0.7em;
-  border-color: transparent transparent transparent var(--water);
+.demo > summary::-webkit-details-marker { display: none; }
+.demo > summary::before {           /* play / close */
+  content: ""; flex: none;
+  width: 2.1rem; height: 2.1rem; border-radius: 50%;
+  background: var(--water) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 5.5v9l7.5-4.5z' fill='%23fff'/%3E%3C/svg%3E") center / 70% no-repeat;
 }
-.demo[open] summary { margin-bottom: 1rem; }
-.demo .len { font-weight: 400; color: var(--mist); }
-@media (min-width: 60rem) { .demo[open] summary { display: none; } }
-.screen {
+.demo[open] > summary::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 6l8 8M14 6l-8 8' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.demo > summary .len { font-weight: 400; color: var(--mist); font-size: 0.9rem; }
+@media (hover: hover) { .demo > summary:hover { background: #d9edff; } }
+.demo[open] > summary { margin-bottom: 1rem; }
+
+.screen-box {
   position: relative; overflow: hidden;
-  border-radius: 14px;
-  background: #0b1a2a;
-  box-shadow: 0 0.6rem 2rem rgba(11, 74, 130, 0.18);
+  aspect-ratio: 1280 / 800;
+  border-radius: 0.9rem;
+  background: #cdeaff;
+  box-shadow: 0 0 0 1px #c4def3, 0 1.2rem 2.4rem -1.4rem rgba(11, 74, 130, 0.45);
+  user-select: none; -webkit-user-select: none;
 }
-.screen video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; }
-.demo-bar { display: flex; align-items: center; gap: 0.8rem; margin-top: 0.7rem; }
+.demo-bar { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.8rem; }
 .demo-play {
-  flex: none; width: 2.2rem; height: 2.2rem; border: 0; border-radius: 50%;
-  background: var(--water); cursor: pointer; position: relative;
+  flex: none; width: 2.5rem; height: 2.5rem; border: 0; border-radius: 50%;
+  background: var(--water); cursor: pointer;
+  background-position: center; background-size: 62%; background-repeat: no-repeat;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6.5 5h2.4v10H6.5zM11.1 5h2.4v10h-2.4z' fill='%23fff'/%3E%3C/svg%3E");
 }
-.demo-play::before {             /* pause bars; a triangle when paused */
-  content: ""; position: absolute; left: 50%; top: 50%; width: 0.7rem; height: 0.8rem;
-  transform: translate(-50%, -50%);
-  border-left: 0.22rem solid #fff; border-right: 0.22rem solid #fff;
+.demo-play.paused {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 5.5v9l7.5-4.5z' fill='%23fff'/%3E%3C/svg%3E");
 }
-.demo-play.paused::before {
-  width: 0; height: 0; margin-left: 0.1rem; border-style: solid; border-width: 0.42rem 0 0.42rem 0.7rem;
-  border-color: transparent transparent transparent #fff;
-}
-.demo-chapters { flex: 1; display: flex; gap: 4px; }
+.demo-chapters { flex: 1; display: flex; gap: 0.3rem; min-width: 0; }
 .demo-chapters button {
-  position: relative; overflow: hidden; height: 0.45rem; padding: 0; border: 0; border-radius: 0.25rem;
-  background: var(--line); cursor: pointer;
+  position: relative; flex: 1; min-width: 0; height: 2.5rem; padding: 0;
+  border: 0; background: none; cursor: pointer;
 }
-.demo-chapters button i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--water); }
-.demo-cap { min-height: 1.6em; margin: 0.55rem 0 0; color: var(--mist); }
-@media (forced-colors: active) { .demo-chapters button i { background: Highlight; } }
+.demo-chapters button::before, .demo-chapters button span {
+  content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 3px); height: 6px; border-radius: 3px;
+}
+.demo-chapters button::before { background: var(--line); }
+.demo-chapters button span { right: auto; width: 0; background: var(--water); }
+.demo-cap { margin: 0.35rem 0 0; min-height: 1.5em; color: var(--mist); font-size: 0.9rem; }
+@media (forced-colors: active) { .demo-chapters button span { background: Highlight; } }
+
+/* ------------------------------------------------------------------ the stage */
+.stage {
+  position: absolute; left: 0; top: 0; width: 1280px; height: 800px;
+  transform-origin: 0 0;
+  font: 400 12px/1.4 "Segoe UI", system-ui, sans-serif; color: #1a1a1a;
+  overflow: hidden;
+}
+.stage * { box-sizing: border-box; }
+.stage.instant, .stage.instant * { transition: none !important; }
+.stage.instant .anim { animation: none !important; }
+.stage.paused *, .stage.paused { animation-play-state: paused !important; }
+.stage svg { display: block; }
+.wall { position: absolute; inset: 0; }
+
+/* desktop icons */
+.dicon {
+  position: absolute; left: 14px; width: 84px; padding: 6px 4px 5px;
+  border: 1px solid transparent; border-radius: 4px;
+  color: #fff; text-align: center; font-size: 12px; line-height: 1.25;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  transition: opacity 0.25s, transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+.dicon img, .dicon svg { display: block; width: 46px; height: 46px; margin: 0 auto 4px; }
+.dicon.later { opacity: 0; transform: scale(0.6); }
+.dicon.later.on { opacity: 1; transform: none; }
+.dicon.sel { background: rgba(255, 255, 255, 0.28); border-color: rgba(255, 255, 255, 0.55); }
+.dicon .badge { position: absolute; left: 47px; top: 37px; width: 16px; height: 16px; margin: 0; }
+
+/* windows */
+.win {
+  position: absolute; background: #fff; border-radius: 8px; overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 22px 48px -10px rgba(0, 30, 70, 0.45);
+  opacity: 0; visibility: hidden; transform: scale(0.965);
+  transition: opacity 0.18s, transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1), visibility 0s 0.24s;
+}
+.win.on { opacity: 1; visibility: visible; transform: none; transition: opacity 0.18s, transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.bar {
+  position: relative; height: 32px; display: flex; align-items: center; gap: 8px; padding-left: 12px;
+  font-size: 12px; color: #1a1a1a; background: #fff;
+}
+.bar img { width: 16px; height: 16px; }
+.bar .ctl { position: absolute; right: 0; top: 0; display: flex; }
+.bar .ctl i { display: grid; place-items: center; width: 46px; height: 32px; }
+.bar .ctl i.dis { opacity: 0.35; }
+.bar .ctl svg { width: 10px; height: 10px; }
+
+/* Windows' warning for a download that isn't code-signed */
+.ss { left: 384px; top: 150px; width: 512px; height: 430px; background: #1667b7; color: #fff; border-radius: 0; }
+.ss .x { position: absolute; right: 0; top: 0; width: 46px; height: 32px; display: grid; place-items: center; }
+.ss .x svg { width: 10px; height: 10px; }
+.ss h3 { position: absolute; left: 34px; top: 46px; margin: 0; font: 300 30px/1.2 "Segoe UI", system-ui, sans-serif; }
+.ss p { position: absolute; left: 34px; width: 440px; margin: 0; font-size: 14px; line-height: 1.45; }
+.ss .why { top: 104px; }
+.ss .more { top: 176px; text-decoration: underline; }
+.ss .facts { top: 214px; display: none; }
+.ss .facts b { display: inline-block; width: 82px; font-weight: 400; }
+.ss[data-page="more"] .facts { display: block; }
+.ss[data-page="more"] .more { visibility: hidden; }
+.ss footer { position: absolute; left: 0; right: 0; bottom: 0; height: 72px; margin: 0; padding: 0 24px; background: none; color: #fff;
+             font-size: 14px; display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+.ss footer span { width: 120px; height: 34px; display: grid; place-items: center; font-size: 14px; border: 2px solid rgba(255, 255, 255, 0.85); }
+.ss .run { visibility: hidden; }
+.ss[data-page="more"] .run { visibility: visible; }
+.ss .run.pressed { background: rgba(255, 255, 255, 0.25); }
+
+/* installer (installer/setup.cpp, 540 x 430 + title bar) */
+.inst { left: 370px; top: 130px; width: 540px; height: 462px; }
+.inst .body { position: relative; height: 430px; background: #fff; }
+.pg { position: absolute; inset: 0; visibility: hidden; }
+.inst[data-page="welcome"] .pg-welcome, .inst[data-page="working"] .pg-working,
+.inst[data-page="finished"] .pg-finished { visibility: visible; }
+.pg .ic { position: absolute; left: 24px; top: 22px; width: 48px; height: 48px; }
+.pg h3 { position: absolute; left: 88px; top: 28px; margin: 0; font: 600 21px/32px "Segoe UI", system-ui, sans-serif; }
+.pg .txt { position: absolute; left: 88px; width: 430px; margin: 0; font-size: 12px; line-height: 1.33; white-space: pre-line; }
+.pg .state { top: 72px; }
+.pg .guide { top: 114px; }
+.btn96 {
+  position: absolute; top: 382px; width: 96px; height: 30px; border-radius: 4px;
+  display: grid; place-items: center; font-size: 12px;
+  background: #fdfdfd; border: 1px solid #d0d0d0;
+}
+.btn96.def { border: 2px solid #0067c0; }
+.btn96.pressed { background: #e3eef9; }
+.pbar { position: absolute; left: 88px; top: 160px; width: 430px; height: 16px; background: #e6e6e6; border-radius: 3px; overflow: hidden; }
+.pbar i { display: block; height: 100%; width: 0; background: #06b025; }
+.pstat { position: absolute; left: 88px; top: 184px; font-size: 12px; }
+.chk { position: absolute; left: 82px; height: 24px; padding: 0 10px 0 6px; border-radius: 4px; display: flex; align-items: center; gap: 8px; font-size: 12px; transition: background 0.25s; }
+.chk b { width: 16px; height: 16px; border-radius: 3px; background: #0067c0 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.2l2.6 2.6L12 5.4' stroke='%23fff' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat; }
+.chk.hl { background: #e3eef9; }
+.tick circle { stroke-dasharray: 141; animation: ring 0.42s ease-out both; }
+.tick path { stroke-dasharray: 40; animation: tick 0.32s 0.3s ease-out both; }
+@keyframes ring { from { stroke-dashoffset: 141; } }
+@keyframes tick { from { stroke-dashoffset: 40; } }
+
+/* the settings (player/src/app.rc: 322 x 320 dialog units of Segoe UI 9, 1.75 x 1.875 px each) */
+.set { left: 358px; top: 56px; width: 564px; height: 632px; }
+.set .body { position: relative; height: 600px; background: #f0f0f0; }
+.set .body > * { position: absolute; }
+.gb { border: 1px solid #d5d5d5; border-radius: 3px; }
+.gb span { position: absolute; left: 7px; top: -9px; padding: 0 3px; background: #f0f0f0; line-height: 16px; }
+.lt { line-height: 16px; padding-top: 2px; white-space: nowrap; }
+.ed { background: #fff; border: 1px solid #7a7a7a; padding: 0 5px; line-height: 22px; white-space: nowrap; overflow: hidden; }
+.ed.focus { border-color: #0067c0; box-shadow: inset 0 -1px 0 #0067c0; }
+.ed .caret { display: none; width: 1px; height: 15px; margin-left: 1px; vertical-align: -3px; background: #1a1a1a; animation: caret 1.06s steps(1) infinite; }
+.ed.focus .caret { display: inline-block; }
+@keyframes caret { 50% { opacity: 0; } }
+.ed .ud { position: absolute; right: 0; top: 0; bottom: 0; width: 17px; border-left: 1px solid #d0d0d0; background: #f6f6f6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 22'%3E%3Cpath d='M5.5 8l3-3 3 3M5.5 14l3 3 3-3' stroke='%23555' stroke-width='1.2' fill='none'/%3E%3Cpath d='M0 11h17' stroke='%23d0d0d0'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+.cb, .pb { background: #fdfdfd; border: 1px solid #d0d0d0; border-radius: 4px; }
+.cb { padding: 0 24px 0 7px; line-height: 22px; white-space: nowrap; }
+.cb svg { position: absolute; right: 7px; top: 7px; width: 10px; height: 10px; }
+.pb { display: grid; place-items: center; transition: background 0.12s; }
+.pb.def { border: 2px solid #0067c0; }
+.pb.pressed { background: #e3eef9; }
+.pb.off { color: #a3a3a3; background: #f7f7f7; border-color: #e3e3e3; }
+.ck { display: flex; align-items: center; gap: 7px; }
+.ck i { width: 14px; height: 14px; border: 1px solid #333; border-radius: 3px; background: #fff; }
+.prog { background: #e6e6e6; border: 1px solid #bcbcbc; overflow: hidden; }
+.prog i { display: block; height: 100%; width: 0; background: #06b025; transition: width 0.4s; }
+.link { line-height: 16px; white-space: nowrap; }
+.link a { color: #0066cc; text-decoration: none; }
+
+/* taskbar */
+.taskbar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 48px;
+  background: rgba(240, 246, 252, 0.86);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid rgba(255, 255, 255, 0.7);
+}
+.tb-mid { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); display: flex; gap: 4px; align-items: center; }
+.tb-mid > div { position: relative; width: 40px; height: 40px; border-radius: 4px; display: grid; place-items: center; }
+.tb-mid img, .tb-mid svg { width: 24px; height: 24px; }
+.tb-mid .search { width: 150px; padding: 0 12px; border-radius: 20px; background: rgba(255, 255, 255, 0.85); display: flex; gap: 8px; color: #555; }
+.tb-mid .search svg { width: 14px; height: 14px; }
+.tb-mid .app-ic { display: none; }
+.tb-mid .app-ic.on { display: grid; background: rgba(255, 255, 255, 0.55); }
+.tb-mid .app-ic::after { content: ""; position: absolute; bottom: 2px; left: 50%; width: 16px; margin-left: -8px; height: 3px; border-radius: 2px; background: #0067c0; }
+.tb-right { position: absolute; right: 12px; top: 0; height: 48px; display: flex; align-items: center; gap: 12px; color: #1a1a1a; }
+.tb-right svg { width: 16px; height: 16px; }
+.clock { text-align: right; font-size: 12px; line-height: 1.35; }
+
+/* the Windows prompt: the whole screen dims (taskbar too), the prompt rises over it */
+.dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.58); opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0s 0.3s; }
+.dim.on { opacity: 1; visibility: visible; transition: opacity 0.3s; }
+.uac { position: absolute; left: 50%; top: 50%; width: 470px; margin: -168px 0 0 -235px; border-radius: 8px; overflow: hidden; background: #fff;
+       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5); transform: translateY(14px) scale(0.97); opacity: 0;
+       transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) 0.12s, opacity 0.22s 0.12s; }
+.dim.on .uac { transform: none; opacity: 1; }
+.uac header { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 20px 0; font-size: 12px; color: #1a1a1a; background: none; }
+.uac header svg { width: 16px; height: 16px; }
+.uac h5 { margin: 0; padding: 12px 20px 14px; font: 600 19px/1.3 "Segoe UI", sans-serif; color: #1a1a1a; }
+.uac .who { display: flex; align-items: center; gap: 12px; padding: 0 20px; font-size: 14px; }
+.uac .who img { width: 34px; height: 34px; }
+.uac .meta { margin: 10px 20px 0; font-size: 12px; line-height: 1.5; color: #555; }
+.uac .more { margin: 10px 20px 18px; font-size: 12px; color: #0067c0; }
+.uac footer { display: flex; gap: 8px; margin: 0; padding: 16px 20px; background: #f3f3f3; color: #1a1a1a; font-size: 13px; }
+.uac footer span { flex: 1; height: 32px; border-radius: 4px; display: grid; place-items: center; font-size: 13px; background: #fff; border: 1px solid #d0d0d0; }
+.uac footer span.yes { background: #0067c0; border-color: #0067c0; color: #fff; transition: background 0.12s; }
+.uac footer span.yes.hover { background: #1975c5; }
+.uac footer span.yes.pressed { background: #00539c; }
+
+/* the screen saver: a dream over everything, drawn live (demo.js); any key ends the preview */
+.dream { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; z-index: 45; background: #000; opacity: 0; visibility: hidden; }
+.dream canvas { display: block; width: 100%; height: 100%; }
+.key { position: absolute; left: 50%; bottom: 70px; z-index: 46; margin-left: -62px; width: 124px; height: 58px; border-radius: 10px;
+       display: grid; place-items: center; background: #f4f6f8; color: #333; font: 600 15px/1 "Segoe UI", sans-serif;
+       box-shadow: 0 5px 0 #b9c1c9, 0 10px 24px rgba(0, 0, 0, 0.5);
+       opacity: 0; visibility: hidden; transform: translateY(10px);
+       transition: opacity 0.2s, transform 0.25s, visibility 0s 0.25s, box-shadow 0.08s; }
+.key.on { opacity: 1; visibility: visible; transform: none; transition: opacity 0.2s, transform 0.25s, box-shadow 0.08s; }
+.key.on.down { transform: translateY(4px); box-shadow: 0 1px 0 #b9c1c9, 0 6px 14px rgba(0, 0, 0, 0.5); }
+
+/* the pointer, and what a click leaves */
+.cursor { position: absolute; left: 0; top: 0; width: 22px; height: 30px; z-index: 50; will-change: transform; pointer-events: none; transition: opacity 0.3s; }
+.cursor.gone { opacity: 0; }
+.ripple { position: absolute; z-index: 49; width: 34px; height: 34px; margin: -17px; border-radius: 50%;
+          border: 2px solid rgba(19, 111, 204, 0.85); background: rgba(19, 111, 204, 0.18); animation: ripple 0.5s ease-out forwards; pointer-events: none; }
+@keyframes ripple { from { transform: scale(0.3); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+
+/* the box: 16:10 like the screen; narrower than 760 px it turns 4:3 and follows the action */
+.demo { container-type: inline-size; }
+.stage { transition: transform 0.9s cubic-bezier(0.45, 0, 0.2, 1); }
+@container (max-width: 759px) { .screen-box { aspect-ratio: 4 / 3; } }
+@media (min-width: 60rem) { .setup-in:has(.demo[open]) .demo-cap { display: none; } }
