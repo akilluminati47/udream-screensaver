@@ -86,7 +86,7 @@ sys.path.insert(0, TOOLS)
 import sheephd
 with contextlib.redirect_stdout(io.StringIO()):
     sheephd.main()                                   # genomes, clips, the out folder
-sheephd.busy_reason()                                # ctypes: the full-screen check
+sheephd.fullscreen_app()                             # ctypes: the full-screen check
 sheephd.whole_png(sheephd.__file__)
 subprocess.run(["cmd", "/c", "ver"], capture_output=True, text=True)
 with tempfile.TemporaryDirectory() as t:

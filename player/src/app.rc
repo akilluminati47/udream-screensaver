@@ -71,8 +71,8 @@ BEGIN
 END
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,2,1,0
- PRODUCTVERSION 1,2,1,0
+ FILEVERSION 1,2,2,0
+ PRODUCTVERSION 1,2,2,0
  FILEFLAGSMASK 0x3fL
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_APP
@@ -83,10 +83,10 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "akilluminati47"
             VALUE "FileDescription", "uDream Screensaver"
-            VALUE "FileVersion", "1.2.1"
+            VALUE "FileVersion", "1.2.2"
             VALUE "OriginalFilename", "uDream.scr"
             VALUE "ProductName", "uDream Screensaver"
-            VALUE "ProductVersion", "1.2.1"
+            VALUE "ProductVersion", "1.2.2"
             VALUE "Comments", "Fractal dreams in HD. Dreams: artwork by Scott Draves and the Electric Sheep (electricsheep.org)."
         END
     END

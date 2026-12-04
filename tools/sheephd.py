@@ -206,32 +206,79 @@ def stop_if_asked():
 
 
 def busy_reason():
-    """Why rendering should wait now, or None. PAUSE file, or a full-screen app in front (Focus Assist's test)."""
+    """Why rendering should wait now, or None. PAUSE file, or a full-screen app in front."""
     if PAUSE_FILE.exists():
         return PAUSED_REASON
     if not CONFIG["yield_to_fullscreen"] or os.name != "nt":
         return None
+    name = fullscreen_app()
+    return f"full-screen app in front ({name})" if name else None
+
+
+SHELL_APPS = {"explorer.exe", "lockapp.exe", "textinputhost.exe"}   # desktop, Task view, lock screen, emoji panel
+
+
+def fullscreen_app(hwnd=None):
+    """The app in front (or hwnd's) if its window fills its whole monitor (a game, a full-screen video), else None.
+    A maximized window doesn't count, even with the taskbar hidden. Not Windows' own busy test
+    (SHQueryUserNotificationState): that also says busy for Do not disturb and for windows long gone."""
     import ctypes
-    from ctypes import wintypes
-    running = wintypes.BOOL()
-    if ctypes.windll.user32.SystemParametersInfoW(0x72, 0, ctypes.byref(running), 0) and running.value:
-        return None   # SPI_GETSCREENSAVERRUNNING: nobody's watching (its windows count as full screen)
+    from ctypes import wintypes as W
+
+    class MONITORINFO(ctypes.Structure):
+        _fields_ = [("cb", W.DWORD), ("rc", W.RECT), ("work", W.RECT), ("flags", W.DWORD)]
+    u32, k32, P = ctypes.windll.user32, ctypes.windll.kernel32, ctypes.POINTER
+    for dll, fn, res, args in (
+            (u32, "GetForegroundWindow", W.HWND, []),
+            (u32, "IsIconic", W.BOOL, [W.HWND]),
+            (u32, "IsZoomed", W.BOOL, [W.HWND]),
+            (u32, "GetWindowLongW", W.LONG, [W.HWND, ctypes.c_int]),
+            (u32, "GetWindowRect", W.BOOL, [W.HWND, P(W.RECT)]),
+            (u32, "MonitorFromWindow", W.HMONITOR, [W.HWND, W.DWORD]),
+            (u32, "GetMonitorInfoW", W.BOOL, [W.HMONITOR, P(MONITORINFO)]),
+            (u32, "GetWindowThreadProcessId", W.DWORD, [W.HWND, P(W.DWORD)]),
+            (u32, "SetThreadDpiAwarenessContext", ctypes.c_void_p, [ctypes.c_void_p]),
+            (k32, "OpenProcess", W.HANDLE, [W.DWORD, W.BOOL, W.DWORD]),
+            (k32, "QueryFullProcessImageNameW", W.BOOL, [W.HANDLE, W.DWORD, W.LPWSTR, P(W.DWORD)]),
+            (k32, "CloseHandle", W.BOOL, [W.HANDLE])):
+        f = getattr(dll, fn)
+        f.restype, f.argtypes = res, args
+    running = W.BOOL()
+    if u32.SystemParametersInfoW(0x72, 0, ctypes.byref(running), 0) and running.value:
+        return None   # SPI_GETSCREENSAVERRUNNING: nobody's watching (the foreground is still the last app)
     state = ctypes.c_int()
-    if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)) != 0 or state.value not in (2, 3, 4):
-        return None   # 2 busy (full-screen app), 3 Direct3D full screen, 4 presentation mode
-    u32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
-    pid = wintypes.DWORD()
-    u32.GetWindowThreadProcessId(u32.GetForegroundWindow(), ctypes.byref(pid))
+    if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)) == 0 and state.value == 1:
+        return None   # QUNS_NOT_PRESENT: locked, or another user's in
+    hwnd = hwnd or u32.GetForegroundWindow()
+    if not hwnd or u32.IsIconic(hwnd):
+        return None
+    r, mi = W.RECT(), MONITORINFO()
+    mi.cb = ctypes.sizeof(mi)
+    old = u32.SetThreadDpiAwarenessContext(-4)   # per-monitor v2: real pixels on every screen
+    try:
+        if not (u32.GetWindowRect(hwnd, ctypes.byref(r))
+                and u32.GetMonitorInfoW(u32.MonitorFromWindow(hwnd, 2), ctypes.byref(mi))):
+            return None
+    finally:
+        if old:
+            u32.SetThreadDpiAwarenessContext(old)
+    m = mi.rc
+    if r.left > m.left or r.top > m.top or r.right < m.right or r.bottom < m.bottom:
+        return None   # doesn't cover its monitor
+    if u32.IsZoomed(hwnd) and u32.GetWindowLongW(hwnd, -16) & 0x00C00000 == 0x00C00000:
+        return None   # a maximized window with a title bar (WS_CAPTION), however big
+    pid = W.DWORD()
+    u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     name = "?"
     h = k32.OpenProcess(0x1000, False, pid.value)   # PROCESS_QUERY_LIMITED_INFORMATION
     if h:
-        buf, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        buf, size = ctypes.create_unicode_buffer(1024), W.DWORD(1024)
         if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
             name = Path(buf.value).name
         k32.CloseHandle(h)
-    if name.lower().endswith(".scr"):
-        return None   # a screensaver in front: the PC is idle, keep going
-    return f"full-screen app in front ({name})"
+    if name.lower().endswith(".scr") or name.lower() in SHELL_APPS:
+        return None   # a screensaver in front (the PC is idle), or Windows itself
+    return name
 
 
 def wait_while_busy():

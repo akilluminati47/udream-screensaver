@@ -9,8 +9,9 @@ Re-render the sheep from their genomes at 1440p60 instead of the 800×592 / 30 f
 - `tools\render-batch.cmd`: core flock on the GPU, each clip copied into Electric Sheep's folder. Log `out\batch.log`.
   Sheep HD's settings window (Render box) starts, pauses and stops it and shows `out\status.json`; "Start with
   Windows" = HKCU Run `SheepHD.scr /render`. Also `render-pause.cmd` / `render-resume.cmd` / `render-stop.cmd`
-  (files `work\PAUSE`, `work\STOP`). Pauses by itself while a full-screen game or video is in front (Focus Assist's
-  test), but never while a screensaver runs (`SPI_GETSCREENSAVERRUNNING`: its windows count as full screen and the
+  (files `work\PAUSE`, `work\STOP`). Pauses by itself while a full-screen game or video is in front (the window in
+  front covers its whole monitor and isn't a maximized window with a title bar; since 1.2.2 not Windows' own busy test,
+  which also said busy for a plain maximized window), but never while a screensaver runs (`SPI_GETSCREENSAVERRUNNING`: its windows count as full screen and the
   foreground is still the last app). Resumes where it stopped. Below-normal priority: a busy CPU slows it a lot
   (12-01 a game compiling shaders took 74% of 16 cores; frames went from 2 s to minutes).
 ```
