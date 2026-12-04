@@ -1,0 +1,4 @@
+Contact: https://guns.lol/akilluminati47
+Expires: 2027-12-04T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://udream-screensaver.pages.dev/.well-known/security.txt

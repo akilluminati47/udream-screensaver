@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en" class="js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#c6f3df">
+<title>uDream Screensaver</title>
+<meta name="description" content="Free screensaver for Windows: fractal dreams in HD on every screen, rendered on your GPU.">
+<link rel="canonical" href="https://udream-screensaver.pages.dev/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="icon.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+<!-- link previews (Discord, Slack, X, Facebook, iMessage, search) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="uDream Screensaver">
+<meta property="og:title" content="uDream Screensaver">
+<meta property="og:description" content="Your screens, dreaming in HD.&#10;Free screensaver for Windows.">
+<meta property="og:url" content="https://udream-screensaver.pages.dev/">
+<meta property="og:image" content="https://udream-screensaver.pages.dev/og.gif?v=20261204">
+<meta property="og:image:type" content="image/gif">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="uDream Screensaver: the tie-dye GPU's fans spin up, then coast to a stop.">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://udream-screensaver.pages.dev/og.gif?v=20261204">
+<meta name="twitter:image:alt" content="uDream Screensaver: the tie-dye GPU's fans spin up, then coast to a stop.">
+<!-- Discord's Component Embed (written by make_site.py) -->
+<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":4500223,"components":[{"type":10,"content":"# [uDream Screensaver](https://udream-screensaver.pages.dev/)"},{"type":10,"content":"Your screens, dreaming in HD. Free screensaver for Windows."},{"type":12,"items":[{"media":{"url":"https://udream-screensaver.pages.dev/og.gif?v=20261204"},"description":"the tie-dye GPU's fans spin up, then coast to a stop."}]},{"type":10,"content":"# What it is"},{"type":10,"content":"- **Dreams in HD.** Fractal dreams, 1440p at 60 fps.\n- **Seamless.** Loops flow into links. No jumps.\n- **Every screen.** One dream each, or one across all.\n- **Tall screens.** Turned 90 degrees. Nothing is cut.\n- **Up to 180 fps.** Blended frames. Smooth as you set.\n- **Any folder.** Add any folder. It plays them all.\n- **Your GPU.** Fractorium renders dreams in HD.\n- **Goals.** Pick how many. Change it anytime.\n- **Pause, Stop.** Either one acts within a second.\n- **Games first.** Full-screen games pause rendering.\n- **One place.** Dreams and settings in one folder.\n- **One install.** Screen saver, settings, render tools. One go.\n- **Credit.** Dreams: artwork by Scott Draves and the Electric Sheep.\n- **Light.** 14 MB setup. Plays on the GPU. Barely touches the CPU.\n- **Private.** No accounts. No telemetry. Free. For everyone. Forever."},{"type":1,"components":[{"type":2,"style":5,"label":"Download for Windows","url":"https://udream-screensaver.pages.dev/download/uDream-Setup.exe"},{"type":2,"style":5,"label":"Website","url":"https://udream-screensaver.pages.dev/"},{"type":2,"style":5,"label":"GitHub","url":"https://github.com/akilluminati47/udream-screensaver"},{"type":2,"style":5,"label":"GitLab","url":"https://gitlab.com/akilluminati247/udream-screensaver"},{"type":2,"style":5,"label":"guns.lol","url":"https://guns.lol/akilluminati47"}]},{"type":10,"content":"Version 1.2.0."}]}}</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "uDream Screensaver",
+  "description": "Free screensaver for Windows: fractal dreams in HD on every screen, rendered on your GPU.",
+  "url": "https://udream-screensaver.pages.dev/",
+  "image": "https://udream-screensaver.pages.dev/og.png",
+  "downloadUrl": "https://udream-screensaver.pages.dev/download/uDream-Setup.exe",
+  "softwareVersion": "1.2.0",
+  "applicationCategory": "MultimediaApplication",
+  "operatingSystem": "Windows 10, Windows 11",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "codeRepository": "https://github.com/akilluminati47/udream-screensaver",
+  "author": { "@type": "Person", "name": "akilluminati47", "url": "https://guns.lol/akilluminati47" }
+}
+</script>
+
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="demo.css">
+<style>
+/* Flat Frutiger Aero, as uAndroid Webcam's page: a mint-to-sky morning, water, a leaf of green, Segoe UI;
+   the name in the pixel font (fonts.css). No outside requests, and it all works opened straight from disk too. */
+:root {
+  --sky-high: #c6f3df;
+  --sky: #dcefff;
+  --lens: #44aaff;
+  --water: #136fcc;
+  --deep: #0b4a82;
+  --ink: #1b3549;
+  --mist: #52708a;
+  --leaf: #3ddc84;
+  --leaf-ink: #053d22;
+  --line: #d6e8f7;
+  --gutter: clamp(1rem, 4vw, 3rem);
+  /* one knob for every size: 16 px on a phone, 21 px on a large monitor, never beyond */
+  font-size: clamp(16px, 0.35vw + 14px, 21px);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { background: #fff; }
+body {
+  margin: 0;
+  min-width: 0;
+  background: #fff;
+  color: var(--ink);
+  font: 400 1rem/1.55 "Segoe UI", Frutiger, "Frutiger Linotype", "Myriad Pro", "Helvetica Neue", Roboto,
+        system-ui, sans-serif;
+  overflow-wrap: break-word;
+}
+img, svg { max-width: 100%; height: auto; }
+a { color: var(--water); text-underline-offset: 0.18em; }
+:focus-visible { outline: 3px solid var(--water); outline-offset: 3px; border-radius: 4px; }
+
+.wrap {
+  width: min(100% - 2 * var(--gutter), 66rem);
+  margin-inline: auto;
+  padding-inline: env(safe-area-inset-left, 0) env(safe-area-inset-right, 0);
+}
+
+/* ---------- hero: morning sky, the GPU on a white horizon ---------- */
+.hero {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--sky-high), var(--sky) 60%, #eef8ff);
+  padding-top: calc(clamp(1.25rem, 3.5vw, 2.75rem) + env(safe-area-inset-top, 0px));
+}
+.hero::after {            /* the horizon: a wide white arc */
+  content: "";
+  position: absolute;
+  inset: auto -15% -1px -15%;
+  height: clamp(2.5rem, 7vw, 6.5rem);
+  background: #fff;
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  z-index: 1;
+}
+.hero-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  align-items: end;
+  gap: clamp(1rem, 4vw, 4rem);
+}
+.pitch { position: relative; z-index: 2; padding-bottom: clamp(5rem, 12vw, 9.5rem); }
+.brand {            /* the title: static icon + the name, in whole multiples of the font's 8 px grid */
+  display: flex; align-items: center; gap: 14px;
+  margin: 0 0 clamp(1.5rem, 5vw, 3.5rem);
+  font: 400 32px/1 "Pixel", Consolas, monospace;
+  color: var(--deep);
+  -webkit-font-smoothing: none;
+}
+.mini { position: relative; display: block; width: 56px; height: 56px; flex: none; }   /* its fans spin once (site.js) */
+.mini img { position: absolute; display: block; height: auto; }
+.mini .fan { will-change: transform; }
+@media (max-width: 30rem) { .brand { font-size: 24px; gap: 10px; } .mini { width: 44px; height: 44px; } }
+@media (max-width: 20rem) { .brand { font-size: 16px; } }
+@media (min-width: 100rem) { .brand { font-size: 40px; gap: 16px; } .mini { width: 68px; height: 68px; } }
+.lead {
+  margin: 0;
+  max-width: 12em;
+  font-weight: 300;
+  font-size: clamp(2.1rem, 1.1rem + 3.4vw, 3.8rem);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--deep);
+  text-wrap: balance;
+}
+.tag { margin: 1.1rem 0 0; max-width: 26em; font-size: 1.2rem; line-height: 1.4; }
+.get { margin-top: 2rem; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.7rem;
+  min-height: 3.9rem; padding: 0.8rem 2.2rem 0.8rem 1.8rem;
+  border-radius: 999px;
+  font-weight: 600; font-size: 1.22rem; line-height: 1.2; text-align: center; text-decoration: none;
+}
+.btn svg { width: 1.3em; height: 1.3em; flex: none; }
+.btn.windows { background: var(--water); color: #fff; }
+@media (hover: hover) { .btn.windows:hover { background: var(--deep); } }
+.needs { margin: 1rem 0 0; font-size: 1.02rem; color: var(--mist); }
+
+.gpu {            /* the icon, large and alive: its fans spin up when the page opens, and at every click (site.js) */
+  position: relative; z-index: 0;
+  width: 100%; max-width: 30rem;
+  justify-self: end;
+  margin-bottom: clamp(1.6rem, 4.2vw, 3.8rem);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.gpu img { position: absolute; display: block; height: auto; }
+.gpu .card { inset: 0; width: 100%; }
+.gpu .fan { will-change: transform; }
+/* the layers' places, from make_site.py */
+/* gpu */
+#fan1 { left: 15.812%; top: 13.262%; width: 42.308%; }
+.mini .f1 { left: 18.848%; top: 29.980%; width: 38.672%; }
+#fan2 { left: 54.274%; top: 13.262%; width: 42.308%; }
+.mini .f2 { left: 54.004%; top: 29.980%; width: 38.672%; }
+.gpu { aspect-ratio: 936 / 558; }
+.mini .card { left: 4.395%; top: 22.754%; width: 91.406%; }
+/* /gpu */
+
+/* ---------- content ---------- */
+section { padding-top: clamp(2.75rem, 6vw, 5rem); }
+h2 {
+  margin: 0 0 1.3rem;
+  font-weight: 300;
+  font-size: clamp(1.7rem, 1.25rem + 1.5vw, 2.4rem);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--deep);
+}
+/* 15 facts: 12 short (32-34 characters, 1 line), then 3 long (53-56, 2 lines). Tiles are never under 18rem and
+   every blurb is capped at 18rem, so a blurb wraps the same at every size and a row is all one length.
+   3 a row: 5 even rows. 2 a row: the last (odd) one takes the whole row, as the closing line. Phones: 1 a row. */
+.what { container-type: inline-size; }
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.6rem 3rem;
+  margin: 0;
+}
+.facts dd { max-width: 18rem; }
+@container (min-width: 39rem) {
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .facts > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .facts > div:last-child:nth-child(odd) dd { max-width: none; }
+}
+@container (min-width: 60rem) {
+  .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .facts > div:last-child:nth-child(odd) { grid-column: auto; }
+  .facts > div:last-child:nth-child(odd) dd { max-width: 18rem; }
+}
+dt { font-weight: 600; font-size: 1.12rem; color: var(--deep); }
+dd { margin: 0.15rem 0 0; }
+
+/* set up: the steps, and beside them (when opened) the demo that walks through them */
+.setup-in { display: grid; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 60rem) {
+  .setup-in:has(.demo[open]) { grid-template-columns: minmax(15rem, 0.72fr) minmax(0, 1.65fr); gap: 0 clamp(2rem, 4vw, 3.5rem); align-items: start; }
+  .setup-in:has(.demo[open]) .demo { margin-top: 0; }
+}
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.steps li { counter-increment: step; position: relative; min-height: 2.25rem; padding: 0.2rem 0 1.35rem 3.25rem; }
+.steps li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 0;
+  display: grid; place-items: center;
+  width: 2.25rem; height: 2.25rem; border-radius: 50%;
+  background: var(--water); color: #fff; font-weight: 600;
+}
+.steps li:not(:last-child)::after {
+  content: "";
+  position: absolute; left: calc(1.125rem - 1px); top: 2.5rem; bottom: 0.25rem;
+  width: 2px; border-radius: 2px; background: var(--line);
+}
+.steps li:last-child { padding-bottom: 0; }
+.steps li:last-child::before { background: var(--leaf); color: var(--leaf-ink); }   /* dreaming */
+.note { display: block; font-size: 0.9rem; color: var(--mist); }
+.ui {            /* a label exactly as the app shows it */
+  display: inline-block;
+  padding: 0.05em 0.55em;
+  border-radius: 0.45em;
+  background: #e8f4ff;
+  color: var(--deep);
+  font-weight: 600; font-size: 0.9em; letter-spacing: 0.02em;
+}
+.keys { margin: 0; max-width: 40rem; }
+.keys div {
+  display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+}
+.keys div:last-child { border-bottom: 1px solid var(--line); }
+.keys dd { margin: 0; }
+
+footer {
+  margin-top: clamp(3rem, 8vw, 6rem);
+  padding: 1.75rem 0 calc(1.75rem + env(safe-area-inset-bottom, 0px));
+  background: #eef8ff;
+  color: var(--mist);
+  font-size: 0.85rem;
+}
+footer p { margin: 0; max-width: 60em; }
+footer p + p { margin-top: 0.8rem; }
+footer .hosts { color: var(--ink); font-size: 1rem; }
+footer .hosts a { font-weight: 600; }
+footer .hosts span { color: var(--mist); }
+footer .ver { color: var(--ink); }
+
+/* ---------- small screens: one column, the GPU centred on the horizon ---------- */
+@media (max-width: 56rem) {
+  .hero-in { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .pitch { padding-bottom: 0; }
+  .gpu { width: min(78vw, 22rem); justify-self: center; margin: 2.25rem 0 clamp(3.2rem, 9vw, 4.5rem); }
+}
+@media (max-width: 22rem) {
+  .keys div { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
+}
+/* short and wide (a phone on its side): keep the first screen about the download */
+@media (max-height: 30rem) and (min-width: 56.01rem) {
+  .brand { margin-bottom: 1rem; }
+  .pitch { padding-bottom: 4.5rem; }
+  .gpu { max-width: 16rem; }
+}
+/* while the demo plays, the step it shows stands out */
+.steps.playing li { color: var(--mist); cursor: pointer; transition: color 0.3s; }
+.steps.playing li::before { background: #a9cdee; transition: background 0.3s, transform 0.3s; }
+.steps.playing li.now { color: var(--ink); }
+.steps.playing li.now::before { background: var(--water); transform: scale(1.12); }
+.steps.playing li.now:last-child::before { background: var(--leaf); }
+@media (forced-colors: active) {
+  .btn { border-color: ButtonText; }
+  .steps li::before { border: 1px solid CanvasText; }
+}
+@media print {
+  .hero { background: none; }
+  .gpu, .hero::after { display: none; }
+  .pitch { padding-bottom: 1rem; }
+}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap hero-in">
+    <div class="pitch">
+      <h1 class="brand" aria-label="uDream Screensaver"><span class="mini" aria-hidden="true"><img class="card" src="gpu-card.png" alt=""><img class="fan f1" src="gpu-fan1.png" alt=""><img class="fan f2" src="gpu-fan2.png" alt=""></span>uDREAM SCREENSAVER</h1>
+      <p class="lead">Your screens, dreaming in HD.</p>
+      <p class="tag">Free screensaver. Fractal dreams on every screen, rendered in HD on your GPU.</p>
+      <div class="get">
+        <a class="btn windows" href="download/uDream-Setup.exe" download>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5v11.5m0 0-4.6-4.6M12 15l4.6-4.6M4.5 20h15" stroke="currentColor" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Download for Windows</a>
+      </div>
+      <p class="needs">Windows 10 or 11, 64-bit.</p>
+    </div>
+    <div class="gpu" id="gpu" aria-hidden="true">
+      <img class="card" src="gpu-card.png" alt="">
+      <img class="fan" id="fan1" src="gpu-fan1.png" alt="">
+      <img class="fan" id="fan2" src="gpu-fan2.png" alt="">
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="what">
+    <h2>What it is</h2>
+    <dl class="facts">
+      <div><dt>Dreams in HD</dt><dd>Fractal dreams, 1440p at 60 fps.</dd></div>
+      <div><dt>Seamless</dt><dd>Loops flow into links. No jumps.</dd></div>
+      <div><dt>Every screen</dt><dd>One dream each, or one across all.</dd></div>
+      <div><dt>Tall screens</dt><dd>Turned 90 degrees. Nothing is cut.</dd></div>
+      <div><dt>Up to 180 fps</dt><dd>Blended frames. Smooth as you set.</dd></div>
+      <div><dt>Any folder</dt><dd>Add any folder. It plays them all.</dd></div>
+      <div><dt>Your GPU</dt><dd>Fractorium renders dreams in HD.</dd></div>
+      <div><dt>Goals</dt><dd>Pick how many. Change it anytime.</dd></div>
+      <div><dt>Pause, Stop</dt><dd>Either one acts within a second.</dd></div>
+      <div><dt>Games first</dt><dd>Full-screen games pause rendering.</dd></div>
+      <div><dt>One place</dt><dd>Dreams and settings in one folder.</dd></div>
+      <div><dt>One install</dt><dd>Screen saver, settings, render tools. One go.</dd></div>
+      <div><dt>Credit</dt><dd>Dreams: artwork by Scott Draves and the Electric Sheep.</dd></div>
+      <div><dt>Light</dt><dd>14 MB setup. Plays on the GPU. Barely touches the CPU.</dd></div>
+      <div><dt>Private</dt><dd>No accounts. No telemetry. Free. For everyone. Forever.</dd></div>
+    </dl>
+  </section>
+
+  <section class="setup">
+    <h2>Set up</h2>
+    <div class="setup-in">
+      <ol class="steps" id="steps">
+        <li>Download. Run it. Install.<span class="note">Windows warns? More info &gt; Run anyway.</span></li>
+        <li>Finish with <span class="ui">Use as my screen saver</span> ticked.</li>
+        <li>In the settings, press <span class="ui">Preview</span>.<span class="note">Later: Start &gt; uDream Screensaver.</span></li>
+        <li>Render: set a <span class="ui">Goal</span>, press <span class="ui">Start</span>.<span class="note">Nothing else to install.</span></li>
+        <li>Walk away. It dreams.</li>
+      </ol>
+      <details class="demo" id="demo" hidden>
+        <summary>Watch it install <span class="len">50 seconds</span></summary>
+        <div class="screen"><video id="demo-video" data-src="demo.mp4" data-poster="demo.jpg" muted playsinline preload="none"></video></div>
+        <div class="demo-bar">
+          <button class="demo-play" id="demo-play" type="button" aria-label="Pause"></button>
+          <div class="demo-chapters" id="demo-chapters"></div>
+        </div>
+        <p class="demo-cap" id="demo-cap"></p>
+        <!-- the film's chapters (one per step) and captions, in seconds -->
+        <script id="demo-script" type="application/json">
+        {"filmed": false,
+         "chapters": [0, 12, 20, 32, 42],
+         "captions": [[0, "Run uDream-Setup.exe."], [12, "Finish: use it as the screen saver."], [20, "The settings: Preview."],
+                      [32, "Render: a goal, then Start."], [42, "Dreaming."]]}
+        </script>
+      </details>
+    </div>
+  </section>
+
+  <section>
+    <h2>Settings</h2>
+    <dl class="keys">
+      <div><dt>Preview</dt><dd>Plays now, on every screen. Any key ends it.</dd></div>
+      <div><dt>Layout</dt><dd>A dream on each screen, or one across them all.</dd></div>
+      <div><dt>Goal</dt><dd>How many HD dreams to have. Change it anytime.</dd></div>
+      <div><dt>Pause</dt><dd>Within a second. Full-screen games pause it too.</dd></div>
+      <div><dt>Stop</dt><dd>Within a second. Finished frames stay.</dd></div>
+    </dl>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="hosts">Source: <a href="https://github.com/akilluminati47/udream-screensaver">GitHub</a>
+      <span>and its mirror on</span> <a href="https://gitlab.com/akilluminati247/udream-screensaver">GitLab</a>.
+      <span>Download mirror:</span> <a href="https://gitlab.com/akilluminati247/udream-screensaver/-/releases/permalink/latest">GitLab release</a>.</p>
+    <p>Dreams: artwork by Scott Draves and the <a href="https://electricsheep.org">Electric Sheep</a>, shared under
+      <a href="https://electricsheep.org/license">Creative Commons Attribution-NonCommercial</a>. Bundled for rendering:
+      <a href="https://github.com/mfeemster/fractorium">Fractorium</a> (GPL-3.0), <a href="https://ffmpeg.org">FFmpeg</a> with x264
+      (GPL-2.0+) and <a href="https://www.python.org">Python</a> (PSF), with their licenses;
+      <a href="https://github.com/akilluminati47/udream-screensaver/blob/main/CREDITS.txt">sources</a>.
+      uDream's code: MIT license. Made by <a href="https://guns.lol/akilluminati47">akilluminati47</a>.</p>
+    <p class="ver">Version 1.2.0: the same in the app and the setup.</p>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+<script src="demo.js" defer></script>
+</body>
+</html>

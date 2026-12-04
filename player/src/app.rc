@@ -1,0 +1,97 @@
+#include <windows.h>
+#include <commctrl.h>
+#include "resource.h"
+
+// String 1 is the name Windows shows in the Screen Saver list.
+STRINGTABLE
+BEGIN
+    1 "uDream"
+END
+
+IDI_APP ICON "app.ico"   // make_icon.py: icon\udream.svg, the GPU in tie-dye
+
+IDD_SETTINGS DIALOGEX 0, 0, 322, 320
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "uDream Screensaver"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    GROUPBOX        "Dreams", -1, 7, 4, 308, 44
+    LTEXT           "Folders", -1, 14, 18, 40, 10
+    EDITTEXT        IDC_FOLDERS, 58, 16, 198, 13, ES_AUTOHSCROLL
+    PUSHBUTTON      "Add...", IDC_ADD_FOLDER, 260, 15, 48, 15
+    LTEXT           "", IDC_FOUND, 58, 33, 250, 10
+
+    GROUPBOX        "Screens", -1, 7, 52, 308, 64
+    LTEXT           "Use", -1, 14, 66, 40, 10
+    COMBOBOX        IDC_SCREENS, 58, 64, 90, 80, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    LTEXT           "Layout", -1, 164, 66, 44, 10
+    COMBOBOX        IDC_LAYOUT, 210, 64, 98, 80, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    LTEXT           "Wide", -1, 14, 82, 40, 10
+    COMBOBOX        IDC_LANDSCAPE, 58, 80, 90, 80, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    LTEXT           "Tall", -1, 164, 82, 44, 10
+    COMBOBOX        IDC_PORTRAIT, 210, 80, 98, 80, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    LTEXT           "Span", -1, 14, 98, 40, 10
+    COMBOBOX        IDC_SPAN, 58, 96, 90, 80, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+
+    GROUPBOX        "Playback", -1, 7, 120, 308, 68
+    LTEXT           "Frame rate", -1, 14, 134, 42, 10
+    COMBOBOX        IDC_FPS, 58, 132, 50, 80, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    LTEXT           "", IDC_FPS_NOTE, 112, 134, 46, 10
+    LTEXT           "Speed", -1, 164, 134, 44, 10
+    EDITTEXT        IDC_SPEED, 210, 132, 36, 13, ES_AUTOHSCROLL
+    LTEXT           "x", -1, 250, 134, 20, 10
+    LTEXT           "Loop plays", -1, 14, 151, 42, 10
+    EDITTEXT        IDC_LOOPS, 58, 149, 36, 13, ES_NUMBER
+    CONTROL         "", IDC_LOOPS_SPIN, UPDOWN_CLASS, UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_ARROWKEYS | UDS_AUTOBUDDY, 94, 149, 10, 13
+    LTEXT           "Fade", -1, 164, 151, 44, 10
+    EDITTEXT        IDC_FADE, 210, 149, 36, 13, ES_AUTOHSCROLL
+    LTEXT           "s", -1, 250, 151, 20, 10
+    LTEXT           "Log file", -1, 14, 168, 42, 10
+    EDITTEXT        IDC_LOG, 58, 166, 250, 13, ES_AUTOHSCROLL
+
+    GROUPBOX        "Render", -1, 7, 192, 308, 88
+    LTEXT           "Goal", -1, 14, 206, 40, 10
+    EDITTEXT        IDC_GOAL, 58, 204, 40, 13, ES_NUMBER
+    CONTROL         "", IDC_GOAL_SPIN, UPDOWN_CLASS, UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_ARROWKEYS | UDS_AUTOBUDDY | UDS_NOTHOUSANDS, 98, 204, 10, 13
+    LTEXT           "dreams", IDC_GOAL_NOTE, 104, 206, 100, 10
+    CONTROL         "Start with Windows", IDC_AUTOSTART, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 210, 205, 98, 12
+    LTEXT           "", IDC_STATUS, 14, 222, 294, 10
+    CONTROL         "", IDC_PROGRESS, PROGRESS_CLASS, 0, 14, 234, 294, 8
+    LTEXT           "", IDC_DETAIL, 14, 245, 294, 10
+    PUSHBUTTON      "Start", IDC_START, 14, 259, 56, 15
+    PUSHBUTTON      "Pause", IDC_PAUSE, 74, 259, 56, 15
+    PUSHBUTTON      "Stop", IDC_STOP, 134, 259, 56, 15
+    PUSHBUTTON      "Log", IDC_OPEN_LOG, 252, 259, 56, 15
+
+    CONTROL         "Dreams: artwork by Scott Draves and the <a href=""https://electricsheep.org"">Electric Sheep</a> (CC BY-NC).", IDC_CREDIT, "SysLink", WS_TABSTOP, 9, 285, 304, 10
+
+    PUSHBUTTON      "Preview", IDC_PREVIEW, 7, 300, 56, 15
+    DEFPUSHBUTTON   "OK", IDOK, 201, 300, 54, 15
+    PUSHBUTTON      "Cancel", IDCANCEL, 261, 300, 54, 15
+END
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 1,2,0,0
+ PRODUCTVERSION 1,2,0,0
+ FILEFLAGSMASK 0x3fL
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "akilluminati47"
+            VALUE "FileDescription", "uDream Screensaver"
+            VALUE "FileVersion", "1.2.0"
+            VALUE "OriginalFilename", "uDream.scr"
+            VALUE "ProductName", "uDream Screensaver"
+            VALUE "ProductVersion", "1.2.0"
+            VALUE "Comments", "Fractal dreams in HD. Dreams: artwork by Scott Draves and the Electric Sheep (electricsheep.org)."
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

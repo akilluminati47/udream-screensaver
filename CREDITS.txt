@@ -1,0 +1,19 @@
+uDream Screensaver - credits
+
+Dreams: artwork by Scott Draves and the Electric Sheep (https://electricsheep.org).
+The flock's genomes and every clip rendered from them are the Electric Sheep's, shared under
+Creative Commons Attribution-NonCommercial (https://electricsheep.org/license). Free to enjoy and
+share with this credit; not for sale.
+
+Bundled in render\, so Start works with nothing else installed (license texts in render\licenses):
+  Fractorium 26.26.10.1 by Matt Feemster (EmberAnimate, EmberGenome): GPL-3.0.
+    source: https://github.com/mfeemster/fractorium
+  FFmpeg 8.1.1 with x264: GPL-2.0 or later.
+    https://ffmpeg.org, source: https://ffmpeg.org/releases/ffmpeg-8.1.1.tar.xz and
+    https://code.videolan.org/videolan/x264; build script: tools/ffmpeg/build.sh in uDream's repo.
+  Python 3.14.3: PSF License. https://www.python.org
+  OpenEXR, Imath, OpenJPH, libxml2 (used by Fractorium): BSD and MIT, see render\licenses\NOTICES.txt.
+Each runs as its own program; uDream starts them.
+
+uDream's own code: MIT License (LICENSE).
+uDream's source: https://github.com/akilluminati47/udream-screensaver

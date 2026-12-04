@@ -1,0 +1,7 @@
+# Cloudflare Pages: the project page (docs/), the setup included (14 MB, under Pages' 25 MiB file limit).
+#
+#   python build_release.py && python make_site.py
+#   npx wrangler pages deploy --branch main --commit-dirty=true
+name = "udream-screensaver"
+pages_build_output_dir = "docs"
+compatibility_date = "2026-12-01"

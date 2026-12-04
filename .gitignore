@@ -1,0 +1,17 @@
+__pycache__/
+build/
+dist/
+out/
+work/
+test/
+ab/
+_downloads/
+decoder-addon/
+docs/download/
+tools/ffmpeg/out/
+tools/ffmpeg/build.log
+.wrangler/
+player/tests/flock*/
+player/tests/real/
+player/tests/results/
+HANDOFF.md
