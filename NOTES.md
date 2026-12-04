@@ -92,6 +92,7 @@ Without Fractorium: `tools\cpu_render_loop.py <id>` renders one loop on the CPU 
 - Signing out ends the render; "Start with Windows" starts it again at sign-in.
 - Settings window `/c` (dialog in `app.rc`): every INI key plus the Render box. OK writes the full commented
   INI (`%LOCALAPPDATA%\SheepHD\SheepHD.ini`) to `.new` and swaps it in. Sources compile with `/utf-8`.
+  Since 1.2.3 the "dreams found" line rescans every 5 s and when a dream finishes, not while the folders are typed in.
 - Tests (`player\tests`): barcode flock (`make_test_flock.ps1`, with `-BFrames`), `run.ps1` (always use it:
   Windows' "open" for .scr adds /S; quote nothing with spaces, use relative paths), `check_trace.py`,
   `check_sync.py` (two traces: picture gap at the same moment, fade starts), `exit_test.ps1`, `preview_test.ps1`.

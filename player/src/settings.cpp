@@ -19,6 +19,8 @@ struct State {
     DWORD startedAt = 0;      // GetTickCount when Start was pressed (shows "Starting" until the batch reports)
     DWORD stopAt = 0;         // ... when Stop was pressed (shows "Stopping"; ends the batch if it hangs on)
     bool settingGoal = false; // the goal box is being filled in by code, not typed in
+    int have = -1;            // the render's dream count last tick: a new one rescans the folders
+    DWORD foundAt = 0;        // GetTickCount of the last folder scan
 };
 
 void Fill(HWND d, int id, std::initializer_list<const wchar_t *> items, int sel) {
@@ -57,9 +59,10 @@ void UpdateFound(HWND d) {
     Library lib;
     lib.Scan(SplitFolders(Text(d, IDC_FOLDERS)));
     const int n = int(lib.clips.size()), loops = int(lib.loopOf.size());
-    SetDlgItemTextW(d, IDC_FOUND, n ? Format(L"%d dream%s found (%d loop%s)", n, n == 1 ? L"" : L"s", loops,
-                                               loops == 1 ? L"" : L"s").c_str()
-                                    : L"No dreams found there.");
+    const std::wstring found = n ? Format(L"%d dream%s found (%d loop%s)", n, n == 1 ? L"" : L"s", loops,
+                                          loops == 1 ? L"" : L"s")
+                                 : L"No dreams found there.";
+    if (Text(d, IDC_FOUND) != found) SetDlgItemTextW(d, IDC_FOUND, found.c_str());   // no flicker when unchanged
 }
 
 // The rate the main screen will really show (an even split of its refresh).
@@ -99,6 +102,10 @@ void ShowGoal(HWND d, State &st, int goal) {
 
 void UpdateRender(HWND d, State &st) {
     RenderStatus s = ReadRenderStatus();
+    if (s.have != st.have) {   // a dream finished: the next tick rescans the folders
+        st.have = s.have;
+        st.foundAt = 0;
+    }
     if (st.stopAt && s.running && GetTickCount() - st.stopAt > 8000) {   // Stop is normally done within a second
         KillRender(s.pid);
         s = ReadRenderStatus();
@@ -220,11 +227,17 @@ INT_PTR CALLBACK Proc(HWND d, UINT m, WPARAM w, LPARAM l) {
         UpdateFound(d);
         UpdateFpsNote(d);
         UpdateRender(d, *st);
+        st->foundAt = GetTickCount();
         SetTimer(d, 1, 1000, nullptr);
         SetFocus(GetDlgItem(d, IDC_PREVIEW));   // first thing to try: see it
         return FALSE;                           // keep that focus
     case WM_TIMER:
         UpdateRender(d, *st);
+        // Keep the found line current while open (new renders, copied files), but not mid-typing in the folders.
+        if (GetFocus() != GetDlgItem(d, IDC_FOLDERS) && GetTickCount() - st->foundAt >= 4500) {   // every 5th tick
+            UpdateFound(d);
+            st->foundAt = GetTickCount();
+        }
         return TRUE;
     case WM_NOTIFY: {   // the Electric Sheep credit link
         const auto *n = reinterpret_cast<const NMLINK *>(l);
