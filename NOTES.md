@@ -47,6 +47,9 @@ Without Fractorium: `tools\cpu_render_loop.py <id>` renders one loop on the CPU 
 - Settings minimize box: in the template (DialogBoxIndirectParam) when opened alone. Added after creation with
   SetWindowLongPtr, the system menu had no Minimize, so the title bar's button did nothing and the taskbar's
   minimize skipped the usual animation (12-04).
+- 1.2.5 (12-05): the settings send SC_MINIMIZE / SC_RESTORE to DefWindowProcW themselves. DefDlgProc calls the inner
+  default without it, so mods hooking DefWindowProcW (Windhawk's Windows Animations 1.3.7) missed every dialog's
+  minimize. DefDlgProc also kept the focused control over a minimize; settings.cpp does that now (kRestoreFocus).
 
 ## What the sheep are
 - Install: `C:\Program Files (x86)\Electric Sheep` (v3.0.2), screensaver `C:\Windows\es.scr` (32-bit, 2018).

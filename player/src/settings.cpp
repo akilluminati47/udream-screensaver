@@ -26,9 +26,11 @@ struct State {
     bool goalPending = false; // the Goal was typed in and isn't written yet
     Config opened;            // the settings as the window opened: Cancel puts them back if Preview saved
     bool previewSaved = false;
+    HWND focusSave = nullptr; // the control that had focus when minimized: it gets it back after restore
 };
 
 const UINT_PTR kGoalTimer = 2;
+const UINT kRestoreFocus = WM_APP + 1;
 
 // The typed Goal, written for the batch (it reads it after every dream).
 void FlushGoal(HWND d, State &st) {
@@ -317,6 +319,32 @@ INT_PTR CALLBACK Proc(HWND d, UINT m, WPARAM w, LPARAM l) {
         if (GetFocus() != GetDlgItem(d, IDC_FOLDERS) && GetTickCount() - st->foundAt >= 4500 && !AnyNetworkFolder(d)) {
             UpdateFound(d);   // every 5th tick
             st->foundAt = GetTickCount();
+        }
+        return TRUE;
+    case WM_SYSCOMMAND:
+        // Minimize and restore go through DefWindowProcW itself, as for any plain window. A dialog's own default
+        // (DefDlgProc) skips that function, so minimize animation mods that hook it (Windhawk's Windows Animations)
+        // never saw them and Windows' stock animation played instead. DefDlgProc also kept the focused control
+        // over a minimize; that's done here now.
+        if ((w & 0xFFF0) == SC_MINIMIZE || (w & 0xFFF0) == SC_RESTORE) {
+            if ((w & 0xFFF0) == SC_MINIMIZE) {
+                HWND f = GetFocus();
+                if (f && IsChild(d, f)) st->focusSave = f;
+            }
+            SetWindowLongPtrW(d, DWLP_MSGRESULT, DefWindowProcW(d, m, w, l));
+            return TRUE;
+        }
+        break;
+    case WM_ACTIVATE:   // back from a minimize (activated or restored first, in either order): its focus back
+    case WM_SIZE:
+        if (st->focusSave && (m == WM_ACTIVATE ? LOWORD(w) != WA_INACTIVE : w == SIZE_RESTORED))
+            PostMessageW(d, kRestoreFocus, 0, 0);
+        break;
+    case kRestoreFocus:
+        if (st->focusSave && !IsIconic(d) && GetActiveWindow() == d) {
+            if (IsWindow(st->focusSave) && IsWindowEnabled(st->focusSave))
+                SendMessageW(d, WM_NEXTDLGCTL, WPARAM(st->focusSave), TRUE);
+            st->focusSave = nullptr;
         }
         return TRUE;
     case WM_NOTIFY: {   // the Electric Sheep credit link
