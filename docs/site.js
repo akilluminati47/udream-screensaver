@@ -1,3 +1,8 @@
+// Pictures can't be dragged off the page, the demo's too (Chrome, Edge and Safari also stop it in the CSS).
+document.addEventListener("dragstart", function (e) {
+  if (e.target && e.target.nodeName === "IMG") e.preventDefault();
+});
+
 // The GPU's fans, as separate pictures (make_site.py), turned here. They spin up and coast to a stop.
 // The big GPU: when the page opens, and again at every click, faster the more you click.
 // The small icon by the name: once, when the page opens.

@@ -84,6 +84,7 @@ body {
   overflow-wrap: break-word;
 }
 img, svg { max-width: 100%; height: auto; }
+img { -webkit-user-drag: none; }   /* pictures can't be dragged off (Firefox: site.js) */
 a { color: var(--water); text-underline-offset: 0.18em; }
 :focus-visible { outline: 3px solid var(--water); outline-offset: 3px; border-radius: 4px; }
 
@@ -123,12 +124,14 @@ a { color: var(--water); text-underline-offset: 0.18em; }
   color: var(--deep);
   -webkit-font-smoothing: none;
 }
-.mini { position: relative; display: block; width: 56px; height: 56px; flex: none; }   /* its fans spin once (site.js) */
+/* the GPU: its fans spin once (site.js). It's wide and short, so its square is 1.43x uAndroid's icon (56 px): about
+   as tall and as heavy; the margins keep the title's line as tall as with 56 px. */
+.mini { position: relative; display: block; width: 80px; height: 80px; margin: -12px 0; flex: none; }
 .mini img { position: absolute; display: block; height: auto; }
 .mini .fan { will-change: transform; }
-@media (max-width: 30rem) { .brand { font-size: 24px; gap: 10px; } .mini { width: 44px; height: 44px; } }
+@media (max-width: 30rem) { .brand { font-size: 24px; gap: 10px; } .mini { width: 64px; height: 64px; margin: -10px 0; } }
 @media (max-width: 20rem) { .brand { font-size: 16px; } }
-@media (min-width: 100rem) { .brand { font-size: 40px; gap: 16px; } .mini { width: 68px; height: 68px; } }
+@media (min-width: 100rem) { .brand { font-size: 40px; gap: 16px; } .mini { width: 96px; height: 96px; margin: -14px 0; } }
 .lead {
   margin: 0;
   max-width: 12em;
