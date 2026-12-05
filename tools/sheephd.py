@@ -22,6 +22,12 @@ else Fractorium in Program Files and ffmpeg on PATH. Settings: CONFIG below, ove
 import csv, json, math, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
+for _stream in (sys.stdout, sys.stderr):   # the log is a file: a name it can't encode must not end the batch
+    try:
+        _stream.reconfigure(errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("ProgramData") or r"C:\ProgramData") / "uDream"
 RENDER = DATA / "Render"
@@ -33,12 +39,19 @@ CONFIG = {
     "quality": None,           # None = the genome's (2000)
     "supersample": None,       # None = the genome's (4)
     "temporal_samples": None,  # None = the genome's (1000)
-    "device": "0",             # OpenCL device index, see: sheephd.py gpus
+    "device": "auto",          # OpenCL device index (see: sheephd.py gpus), or auto: the fastest
+    # Turbo in uDream's settings (Render\QUALITY): about 2x faster. Measured 12-04 on 3 dreams (tools\bench_render.py):
+    # 45-53% less time, SSIM 0.91-0.96 vs best (two best renders: 0.93-0.97), no difference seen at 2x zoom.
+    "turbo": {"supersample": 1, "quality": 500},
+    "min_free_gb": 5,          # pause while the frames' or the dreams' drive has less free space than this
+    "pause_on_battery": True,  # a laptop unplugged: pause (a GPU at full load empties a battery in about an hour)
+    "keep_awake": True,        # while rendering the PC doesn't sleep on its idle timer (the screen still turns off)
     "fractorium": None,        # folder with emberanimate.exe; None = look in Program Files and PATH
     "crf": 17,
     "preset": "slow",
     "keep_frames": False,
-    "chunk": 10,               # frames per EmberAnimate call; pauses are checked between chunks
+    "chunk": 400,              # frames per EmberAnimate call: a whole dream. Each call costs 1.3-1.5 s to start (6-10%
+                               # of a dream at 10 a call); Pause and Stop end a running call within a second anyway
     "yield_to_fullscreen": True,  # pause while a full-screen game or video is in front (not under a screensaver)
     "genomes": str(RENDER / "genomes"),
     "work": str(RENDER / "work"),
@@ -164,13 +177,91 @@ def ffmpeg():
     sys.exit("ffmpeg not found: install uDream again")
 
 
+VENDOR = re.compile(r"^(NVIDIA Corporation|Advanced Micro Devices, Inc\.|Intel\(R\) Corporation|Intel Corporation)\s+")
+
+
+def gpu_list():
+    """OpenCL devices in EmberAnimate's --device order. --openclinfo numbers devices per platform, but --device
+    counts one flat list over all platforms in the same order (Fractorium's OpenCLInfo::DeviceIndices)."""
+    try:
+        r = subprocess.run([str(fractorium() / "emberanimate.exe"), "--openclinfo"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=120, creationflags=NO_WINDOW)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [VENDOR.sub("", m.group(1).strip()) for m in re.finditer(r"^Device \d+: (.+)$", r.stdout, re.M)]
+
+
+def time_gpu(index, work):
+    """Seconds for 3 test frames (1280x720, quality 500) on one device, or None if it can't render them."""
+    loop = next((c for c in clips() if c[1] == c[2]), None)
+    if loop is None:
+        return None
+    key = reframe(strip_edits(flames_of((Path(CONFIG["genomes"]) / f"{loop[0]}.flam3").read_text(encoding="utf-8"))[0]),
+                  1280, 720)
+    work.mkdir(parents=True, exist_ok=True)
+    for p in work.glob("g_*.png"):
+        p.unlink()
+    (work / "test.flam3").write_text("<sequence>\n" + "\n".join(set_time(key, t) for t in (1, 2, 3)) + "\n</sequence>\n",
+                                     encoding="utf-8")
+    cmd = [str(fractorium() / "emberanimate.exe"), f"--in={work / 'test.flam3'}", "--opencl", "--sp", f"--device={index}",
+           "--begin=1", "--end=4", "--format=png", "--prefix=g_", "--quality=500", "--supersample=2"]
+    t0 = time.time()
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=600, creationflags=NO_WINDOW)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    secs = time.time() - t0
+    made = len(list(work.glob("g_*.png")))
+    shutil.rmtree(work, ignore_errors=True)
+    return round(secs, 2) if r.returncode == 0 and made == 3 else None
+
+
+def choose_device():
+    """--device for the next dream: the settings' choice (Render\\GPU), else config "device", else the fastest:
+    with more than one device, each renders a test once and the pick is kept for that list of devices."""
+    global GPUS
+    if GPUS is None:
+        GPUS = gpu_list()
+        status(gpus="|".join(GPUS))
+    want = GPU_FILE.read_text(encoding="ascii", errors="replace").strip().lower() if GPU_FILE.exists() else "auto"
+    if want.isdigit() and int(want) < len(GPUS):
+        return want
+    if str(CONFIG["device"]).lower() != "auto":
+        return str(CONFIG["device"])
+    best = 0
+    if len(GPUS) > 1:
+        try:
+            cache = json.loads(GPUS_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            cache = {}
+        if cache.get("devices") == GPUS and isinstance(cache.get("best"), int):
+            best = cache["best"]
+        else:
+            status(state="testing GPUs", clip="", reason="")
+            secs = {i: time_gpu(i, Path(CONFIG["work"]) / "gpu-test") for i in range(len(GPUS))}
+            print("   GPU test: " + ", ".join(f"{GPUS[i]} {s if s is not None else 'failed'} s" for i, s in secs.items()),
+                  flush=True)
+            ok = {i: s for i, s in secs.items() if s is not None}
+            best = min(ok, key=ok.get) if ok else 0
+            GPUS_FILE.write_text(json.dumps({"devices": GPUS, "secs": secs, "best": best}), encoding="utf-8")
+    status(gpu_auto=best)
+    return str(best)
+
+
 PAUSE_FILE = RENDER / "PAUSE"   # uDream's settings window: Pause (within a second)
 STOP_FILE = RENDER / "STOP"     # ... Stop (within a second; finished frames are kept)
 GOAL_FILE = RENDER / "GOAL"     # ... Goal: how many dreams to have; read again after every clip
+QUALITY_FILE = RENDER / "QUALITY"   # ... Quality: best or turbo; a dream keeps the one it started with
+GPU_FILE = RENDER / "GPU"       # ... GPU: auto or a --device index; read before every clip
+GPUS_FILE = RENDER / "gpus.json"    # the auto pick: which device rendered a test fastest, for this list of devices
 STATUS_FILE = RENDER / "status.json"
 LOG_CSV = RENDER / "render-log.csv"
 STATUS = {}
 PAUSED_REASON = "paused in uDream"
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+ESTIMATE = {}   # batch: "per" = seconds a whole dream takes lately (None before the first), "left" = dreams to go
+GPUS = None     # batch: the OpenCL devices, once listed
+DEVICE = "0"    # --device for the clip being rendered
 
 
 class Stopped(Exception):
@@ -205,10 +296,74 @@ def stop_if_asked():
         sys.exit(0)
 
 
+def low_disk():
+    """"disk almost full (... GB free on C:)" while the frames' or the dreams' drive is nearly full, else None.
+    A dream's frames take up to ~2 GB until it is encoded; a full disk would fail every dream after it."""
+    worst = None
+    for d in (CONFIG["work"], CONFIG["out"]):
+        p = Path(d)
+        while not p.exists() and p.parent != p:
+            p = p.parent
+        try:
+            free = shutil.disk_usage(p).free
+        except OSError:
+            continue
+        if worst is None or free < worst[0]:
+            worst = (free, p.drive or str(p))
+    if worst and worst[0] < float(CONFIG["min_free_gb"]) * 1e9:
+        return f"disk almost full ({worst[0] / 1e9:.1f} GB free on {worst[1]})"
+    return None
+
+
+def on_battery():
+    """True when Windows says the PC runs on its battery (a desktop says plugged in, or doesn't know)."""
+    if os.name != "nt" or not CONFIG["pause_on_battery"]:
+        return False
+    import ctypes
+
+    class SPS(ctypes.Structure):
+        _fields_ = [("ac", ctypes.c_ubyte), ("flag", ctypes.c_ubyte), ("percent", ctypes.c_ubyte),
+                    ("saver", ctypes.c_ubyte), ("life", ctypes.c_ulong), ("full", ctypes.c_ulong)]
+    s = SPS()
+    return bool(ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s))) and s.ac == 0
+
+
+def keep_awake(on):
+    """While on, Windows doesn't put the PC to sleep for being idle (the screen still turns off and the
+    screensaver still runs). Off while paused or stopped, so an idle PC sleeps as usual."""
+    if os.name != "nt" or DRY or not CONFIG["keep_awake"]:
+        return
+    import ctypes
+    ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(0x80000000 | (0x00000001 if on else 0)))
+
+
+LOCK = None
+
+
+def single_instance():
+    """One render batch per PC, whoever pressed Start (two users' settings, Start with Windows): a named mutex,
+    held until the process ends. False if another batch has it."""
+    global LOCK
+    if os.name != "nt" or DRY or LOCK:
+        return True
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = ctypes.c_void_p
+    k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+    LOCK = k32.CreateMutexW(None, False, "Global\\uDreamRender")
+    err = ctypes.get_last_error()
+    return bool(LOCK) and err != 183   # ERROR_ALREADY_EXISTS; another user's: access denied, no handle
+
+
 def busy_reason():
-    """Why rendering should wait now, or None. PAUSE file, or a full-screen app in front."""
+    """Why rendering should wait now, or None: the PAUSE file, a nearly full disk, the battery, a full-screen app."""
     if PAUSE_FILE.exists():
         return PAUSED_REASON
+    disk = low_disk()
+    if disk:
+        return disk
+    if on_battery():
+        return "on battery"
     if not CONFIG["yield_to_fullscreen"] or os.name != "nt":
         return None
     name = fullscreen_app()
@@ -287,6 +442,7 @@ def wait_while_busy():
     if not reason:
         return
     print(f"   paused: {reason}", flush=True)
+    keep_awake(False)   # paused: the PC may sleep as usual
     state = STATUS.get("state")
     while reason:
         status(state="paused", reason=reason)
@@ -297,6 +453,7 @@ def wait_while_busy():
                 break
         reason = busy_reason()
     status(state=state if state not in (None, "paused") else "rendering", reason="")
+    keep_awake(True)
     print(f"   resumed after {(time.time() - since) / 60:.0f} min", flush=True)
 
 
@@ -310,13 +467,13 @@ def run(cmd, capture=False):
     return r.stdout if capture else ""
 
 
-def run_watched(cmd, log, pausable):
+def run_watched(cmd, log, pausable, on_tick=None):
     """Run a long job (EmberAnimate, ffmpeg) and watch Stop, and Pause too when pausable, every quarter second.
-    Stop ends the job and raises Stopped; a pause ends a pausable job and raises Interrupted. Output goes to log."""
+    Stop ends the job and raises Stopped; a pause ends a pausable job and raises Interrupted. Output goes to log.
+    on_tick, if given, is called about every second while the job runs (progress)."""
     print("  $", " ".join(f'"{a}"' if " " in str(a) else str(a) for a in cmd), flush=True)
     with open(log, "w", encoding="utf-8", errors="replace") as out:
-        p = subprocess.Popen([str(a) for a in cmd], stdout=out, stderr=subprocess.STDOUT,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        p = subprocess.Popen([str(a) for a in cmd], stdout=out, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
         checked = 0.0
         try:
             while p.poll() is None:
@@ -324,12 +481,14 @@ def run_watched(cmd, log, pausable):
                 if STOP_FILE.exists():
                     status(state="stopping")
                     raise Stopped()
-                if pausable and time.time() - checked >= 1:
+                if time.time() - checked >= 1:
                     checked = time.time()
-                    reason = busy_reason()
+                    reason = busy_reason() if pausable else None
                     if reason:
                         status(state="paused", reason=reason)
                         raise Interrupted(reason)
+                    if on_tick:
+                        on_tick()
         finally:
             if p.poll() is None:
                 p.kill()
@@ -378,7 +537,7 @@ def build_sequence(c, work, w, h, n):
     (work / "seq.flam3").write_text("<sequence>\n" + "\n".join(out) + "\n</sequence>\n", encoding="utf-8")
 
 
-def animate(work, begin, end, **overrides):
+def animate(work, begin, end, on_tick=None, **overrides):
     """Render file times begin..end (inclusive) to f_<time:05d>.png. Skips frames already done.
 
     EmberAnimate 26.26 (measured): --begin=B --end=E renders times B..E-1 and names each image by its time,
@@ -406,14 +565,14 @@ def animate(work, begin, end, **overrides):
     if not todo:
         return
     cmd = [fractorium() / "emberanimate.exe", f"--in={work / 'seq.flam3'}", "--opencl", "--sp",
-           f"--device={CONFIG['device']}", f"--begin={todo[0]}", f"--end={todo[-1] + 1}", "--format=png",
+           f"--device={DEVICE}", f"--begin={todo[0]}", f"--end={todo[-1] + 1}", "--format=png",
            "--prefix=e_", "--ignore-existing"]   # images go next to the input file
     for key, flag in (("quality", "quality"), ("supersample", "supersample"), ("temporal_samples", "ts")):
         val = overrides.get(key, CONFIG[key])
         if val is not None:
             cmd.append(f"--{flag}={val}")
     try:
-        run_watched(cmd, work / "ember.log", pausable=True)
+        run_watched(cmd, work / "ember.log", pausable=True, on_tick=on_tick)
     finally:
         collect()   # frames finished before a Stop or Pause stay
     if missing():
@@ -454,7 +613,15 @@ def probe_clip(video):
     return f"{size.group(1)},{size.group(2)},{frames[-1]}"
 
 
+def current_quality():
+    """Quality for the next dream, as uDream's settings set it: best (default) or turbo."""
+    q = QUALITY_FILE.read_text(encoding="ascii", errors="replace").strip().lower() if QUALITY_FILE.exists() else ""
+    return q if q in ("best", "turbo") else "best"
+
+
 def render_clip(c):
+    """Render and encode one dream. Returns (whole clip rendered here?, working seconds, quality)."""
+    global DEVICE
     w, h, fps = CONFIG["width"], CONFIG["height"], CONFIG["fps"]
     n = ORIG_FRAMES * fps // ORIG_FPS
     out = Path(CONFIG["out"])
@@ -462,21 +629,47 @@ def render_clip(c):
     dst = out / clip_name(c)
     if dst.exists():
         print(f"done already: {dst.name}")
-        return False, 0.0
+        return False, 0.0, "best"
     work = Path(CONFIG["work"]) / str(c[0])
     work.mkdir(parents=True, exist_ok=True)
     for p in work.glob("f_*.png"):   # cut by a job ended mid-write (before whole_png): rendered again
         if not whole_png(p):
             p.unlink()
+    # One dream keeps one Quality: frames rendered before (by 1.2.3 and older too) set it.
+    quality_file = work / "quality.txt"
+    if quality_file.exists():
+        quality = quality_file.read_text(encoding="ascii", errors="replace").strip()
+    else:
+        quality = "best" if any(work.glob("f_*.png")) else current_quality()
+        if not DRY:
+            quality_file.write_text(quality, encoding="ascii")
+    settings = dict(CONFIG["turbo"]) if quality == "turbo" else {}
+    DEVICE = choose_device()
     kind = "loop" if c[1] == c[2] else f"edge {c[1]}->{c[2]}"
-    print(f"\n== {dst.name} ({kind}, {n} frames, {w}x{h}@{fps})", flush=True)
+    print(f"\n== {dst.name} ({kind}, {n} frames, {w}x{h}@{fps}, {quality}, device {DEVICE})", flush=True)
     t0 = time.time()
     if not (work / "seq.flam3").exists():
         build_sequence(c, work, w, h, n)
     t1 = time.time()
     paused = 0.0
     have = sum(1 for t in range(1, n + 1) if (work / f"f_{t:05d}.png").exists())
-    status(state="rendering", reason="", clip=dst.name, kind="loop" if c[1] == c[2] else "edge", frame=have, frames=n)
+    status(state="rendering", reason="", clip=dst.name, kind="loop" if c[1] == c[2] else "edge", frame=have, frames=n,
+           quality=quality, gpu=int(DEVICE) if DEVICE.isdigit() else 0)
+
+    def tick():   # progress each second; seconds a frame and time left once 10 frames are in
+        frame = min(n, sum(1 for _ in work.glob("f_*.png")) + sum(1 for _ in work.glob("e_*.png")))
+        done = frame - have
+        kw = {"frame": frame}
+        if done >= 10:
+            spf = max(0.01, (time.time() - t1 - paused) / done)
+            kw["sec_per_frame"] = round(spf, 2)
+            left = ESTIMATE.get("left")
+            if left:
+                per = ESTIMATE.get("per") if ESTIMATE.get("quality") == quality else None
+                per = per or spf * n + 60   # 60 s: the sequence and the encode
+                kw["eta_hours"] = round((spf * (n - frame) + 60 + per * max(0, left - 1)) / 3600, 2)
+        status(**kw)
+
     for start in range(1, n + 1, CONFIG["chunk"]):
         end = min(n, start + CONFIG["chunk"] - 1)
         while True:
@@ -484,7 +677,7 @@ def render_clip(c):
             wait_while_busy()
             paused += time.time() - p0
             try:
-                animate(work, start, end)
+                animate(work, start, end, on_tick=tick, **settings)
                 break
             except Interrupted as e:   # paused mid-chunk: wait, then render what's left of it
                 print(f"   paused mid-chunk: {e}", flush=True)
@@ -495,9 +688,9 @@ def render_clip(c):
     encode(work, n, fps, dst)
     t3 = time.time()
     if DRY:
-        return False, 0.0
+        return False, 0.0, quality
     rendered = n - have   # a resumed clip only rendered the rest
-    if rendered >= CONFIG["chunk"]:
+    if rendered >= 10:
         status(sec_per_frame=round((t2 - t1) / rendered, 2))
     if not CONFIG["keep_frames"]:
         shutil.rmtree(work)
@@ -507,24 +700,32 @@ def render_clip(c):
           f"encode {t3 - t2:.0f}s, {mb:.0f} MB", flush=True)
     log = LOG_CSV
     log.parent.mkdir(parents=True, exist_ok=True)
+    header = ["clip", "width", "height", "fps", "frames", "sequence_s", "render_s", "encode_s", "MB", "finished",
+              "rendered", "quality"]
     new = not log.exists()
+    if not new:   # logs from 1.2.3 and older have no quality column: their dreams were all best
+        text = log.read_text(encoding="utf-8")
+        first, _, rest = text.partition("\n")
+        if "quality" not in first:
+            log.write_text(",".join(header) + "\n" + rest, encoding="utf-8")
     with log.open("a", newline="") as fh:
         wr = csv.writer(fh)
         if new:
-            wr.writerow(["clip", "width", "height", "fps", "frames", "sequence_s", "render_s", "encode_s", "MB", "finished",
-                         "rendered"])
+            wr.writerow(header)
         wr.writerow([dst.name, w, h, fps, n, round(t1 - t0 - paused, 1), round(t2 - t1, 1), round(t3 - t2, 1), round(mb, 1),
-                     time.strftime("%Y-%m-%d %H:%M:%S"), rendered])
-    return rendered == n, (t1 - t0 - paused) + (t2 - t1) + (t3 - t2)   # whole clip?, working seconds
+                     time.strftime("%Y-%m-%d %H:%M:%S"), rendered, quality])
+    return rendered == n, (t1 - t0 - paused) + (t2 - t1) + (t3 - t2), quality
 
 
-def recent_clip_seconds():
+def recent_clip_seconds(quality="best"):
     """Average seconds per clip (render + encode) over the last few in render-log.csv, for a first estimate."""
     log = LOG_CSV
     if not log.exists():
         return None
-    rows = [r for r in csv.DictReader(log.open(newline=""))   # whole clips only (rendered empty = older rows)
-            if r.get("render_s") and r.get("rendered") in (None, "", r["frames"])][-5:]
+    with log.open(newline="") as fh:   # whole clips only (rendered empty = older rows), at this quality
+        rows = [r for r in csv.DictReader(fh)
+                if r.get("render_s") and r.get("rendered") in (None, "", r["frames"])
+                and (r.get("quality") or "best") == quality][-5:]
     secs = [float(r["sequence_s"]) + float(r["render_s"]) + float(r["encode_s"]) for r in rows]
     return sum(secs) / len(secs) if secs else None
 
@@ -569,9 +770,8 @@ def main():
         print(f"core: {len(core)} ({sum(clip_name(c) in done for c in core)} done)")
         print(f"rest: {len(rest)} ({sum(clip_name(c) in done for c in rest)} done)")
     elif cmd == "gpus":
-        run([fractorium() / "emberanimate.exe", "--openclinfo"])
-        if not DRY:
-            print(subprocess.run([str(fractorium() / "emberanimate.exe"), "--openclinfo"], capture_output=True, text=True).stdout)
+        for i, name in enumerate(gpu_list()):   # the numbers "device" and Render\GPU take
+            print(f"{i}: {name}")
     elif cmd == "render":
         cs = {c[0]: c for c in clips()}
         for a in args[1:]:
@@ -581,6 +781,10 @@ def main():
         # the goal (Render\GOAL, written by uDream's settings window, read again after every clip): the number of
         # dreams to have. No GOAL file yet: all of core, written there so the window shows it.
         limit = int(args[args.index("--limit") + 1]) if "--limit" in args else None
+        if not single_instance():   # before touching status.json: that one is the other batch's
+            print(f"another render batch is running: this one ends ({time.strftime('%Y-%m-%d %H:%M')})", flush=True)
+            sys.exit(0)
+        keep_awake(True)
         core, rest = batches(clips())
         pool = core + rest
         if not pool:
@@ -601,18 +805,21 @@ def main():
             except (OSError, ValueError):
                 return len(core)
 
-        per = recent_clip_seconds()
+        per = {q: recent_clip_seconds(q) for q in ("best", "turbo")}   # seconds a whole dream takes lately
+        whole = {"best": [], "turbo": []}
 
         def report(**kw):
             h, g = have(), goal()
             left = max(0, g - h)
+            q = current_quality()
+            ESTIMATE.update(per=per[q], left=left, quality=q)
             status(have=h, goal=g, core=len(core), flock=len(pool), done=h, total=g,
-                   eta_hours=round(per * left / 3600, 1) if per and left else None, **kw)
+                   eta_hours=round(per[q] * left / 3600, 2) if per[q] and left else None, **kw)
             return h, g
 
         h, g = report(state="rendering", failed=0, clip="", reason="", started=round(time.time()))
         print(f"have {h} dreams, goal {g} ({time.strftime('%Y-%m-%d %H:%M')})", flush=True)
-        rendered, failed, tried, whole_secs = 0, 0, set(), []
+        rendered, failed, in_a_row, tried = 0, 0, 0, set()
         while True:
             stop_if_asked()
             h, g = report()
@@ -623,20 +830,39 @@ def main():
             tried.add(c[0])
             print(f"[{h + 1}/{g}]", end="")
             try:
-                full, secs = render_clip(c)
+                full, secs, q = render_clip(c)
                 rendered += 1
+                in_a_row = 0
                 if full:   # working time of clips rendered start to end (a resumed one would look quick)
-                    whole_secs.append(secs)
+                    whole[q].append(secs)
+                    per[q] = sum(whole[q][-5:]) / len(whole[q][-5:])
             except Stopped:
                 stop_if_asked()
             except Exception as e:
-                failed += 1
                 print(f"   FAILED {clip_name(c)}: {e}", flush=True)
-            per = sum(whole_secs[-5:]) / len(whole_secs[-5:]) if whole_secs else per
+                work = Path(CONFIG["work"]) / str(c[0])
+                if work.exists() and not any(work.glob("f_*.png")):   # nothing worth keeping for a retry
+                    shutil.rmtree(work, ignore_errors=True)
+                if low_disk():   # not the dream's fault: wait for space, then try it again
+                    tried.discard(c[0])
+                    wait_while_busy()
+                    continue
+                failed += 1
+                in_a_row += 1
+                if in_a_row >= 3:   # the GPU, its driver or the tools, not one bad genome: stop and say so
+                    status(state="stopped", clip="", reason=f"{in_a_row} dreams in a row failed, see the log",
+                           failed=failed, eta_hours=None)
+                    print(f"   stopped: {in_a_row} dreams in a row failed", flush=True)
+                    sys.exit(1)
             report(failed=failed)
         h, g = report(clip="", reason="")
         status(state="done" if h >= g else "stopped", eta_hours=None)
         print(f"   {'goal reached' if h >= g else 'ended'}: {h} dreams, goal {g}", flush=True)
+        if h >= g and not DRY:   # frames of dreams left half done: keep the next one's (a higher goal goes on there)
+            nxt = next((str(c[0]) for c in pool if not (out / clip_name(c)).exists()), None)
+            for d in Path(CONFIG["work"]).glob("*"):
+                if d.is_dir() and d.name != nxt:
+                    shutil.rmtree(d, ignore_errors=True)
     elif cmd == "check":
         frames = [int(f) for f in args[3:]] or [20, 40, 80, 120]
         check(int(args[1]), Path(args[2]), frames)
@@ -645,4 +871,14 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (SystemExit, KeyboardInterrupt):
+        raise
+    except BaseException as e:   # say why in the settings window, not just "Stopped."
+        import traceback
+        traceback.print_exc()
+        if STATUS.get("pid") == os.getpid():   # only the batch that owns status.json
+            first = (str(e).strip().splitlines() or [type(e).__name__])[0][:80]
+            status(state="stopped", clip="", reason=f"error: {first}", eta_hours=None)
+        sys.exit(1)

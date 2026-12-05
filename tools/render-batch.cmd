@@ -10,4 +10,4 @@ if exist "%~dp0python\python.exe" set PY="%~dp0python\python.exe"
 if not defined PY if exist "C:\Python314\python.exe" set "PY=C:\Python314\python.exe"
 if not defined PY where /q py && set "PY=py -3"
 if not defined PY set "PY=python"
-%PY% -I -u "%~dp0sheephd.py" batch >> "%RENDER%\render.log" 2>&1
+%PY% -I -X utf8 -u "%~dp0sheephd.py" batch >> "%RENDER%\render.log" 2>&1

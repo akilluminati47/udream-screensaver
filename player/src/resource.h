@@ -29,3 +29,6 @@
 #define IDC_OPEN_LOG        1040
 #define IDC_PREVIEW         1041
 #define IDC_CREDIT          1042
+#define IDC_QUALITY         1045
+#define IDC_GPU             1046
+#define IDC_STORAGE         1047

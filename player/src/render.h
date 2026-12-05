@@ -3,6 +3,7 @@
 // Their files: DataDir()\Render (status.json, PAUSE, STOP, GOAL, render.log); the dreams: DataDir()\Dreams.
 #pragma once
 #include "common.h"
+#include <vector>
 
 struct RenderStatus {
     bool ready = false;          // the render tools are there
@@ -17,6 +18,12 @@ struct RenderStatus {
     int goal = -1;               // Render\GOAL; -1 = not set yet (the first run sets all loops and the edges between them)
     int flock = 0;               // dreams there are to render, once a batch has run
     double etaHours = -1, secPerFrame = 0;
+    unsigned long long dreamBytes = 0;   // the dreams in the Dreams folder, together
+    unsigned long long freeBytes = 0;    // free space on that drive; 0 = unknown
+    bool turbo = false;                  // Render\QUALITY says turbo
+    int gpuChoice = -1;                  // Render\GPU: a device index; -1 = auto
+    int gpuAuto = -1;                    // the device auto picked, once a batch has run
+    std::vector<std::wstring> gpus;      // OpenCL devices as the batch listed them (their index is the choice)
 };
 
 std::wstring RenderLogPath();
@@ -24,6 +31,8 @@ RenderStatus ReadRenderStatus();
 bool StartRender(std::wstring &error);
 void SetRenderPaused(bool paused);
 void SetRenderGoal(int goal);
+void SetRenderQuality(bool turbo);      // from the next dream on
+void SetRenderGpu(int index);           // -1 = auto; from the next dream on
 void StopRender();                      // the batch ends its job and exits within a second
 void KillRender(DWORD pid);             // if it didn't: the batch and the jobs it started
 bool AutoStartEnabled();

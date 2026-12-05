@@ -3,6 +3,7 @@
 #include "config.h"
 #include <shlobj.h>
 #include <tlhelp32.h>
+#include <algorithm>
 #include <cstdlib>
 #include <vector>
 
@@ -22,18 +23,32 @@ std::string ReadSmallFile(const std::wstring &path) {
     return s;
 }
 
+// Written whole or not at all: a temp file swapped in (the batch may read it at any moment).
 bool WriteSmallFile(const std::wstring &path, const std::string &text) {
     CreateDirectoryW(DataDir().c_str(), nullptr);
     CreateDirectoryW((DataDir() + L"\\Render").c_str(), nullptr);
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    const std::wstring tmp = path + L".new";
+    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD n = 0;
     const bool ok = WriteFile(h, text.data(), DWORD(text.size()), &n, nullptr) && n == text.size();
     CloseHandle(h);
-    return ok;
+    if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        DeleteFileW(tmp.c_str());
+        return false;
+    }
+    return true;
 }
 
-// Flat JSON from sheephd.py (json.dumps, ASCII): "key": "text" or "key": number.
+void AppendUtf8(std::string &out, unsigned cp) {
+    if (cp < 0x80) out += char(cp);
+    else if (cp < 0x800) out += {char(0xC0 | cp >> 6), char(0x80 | (cp & 0x3F))};
+    else if (cp < 0x10000) out += {char(0xE0 | cp >> 12), char(0x80 | (cp >> 6 & 0x3F)), char(0x80 | (cp & 0x3F))};
+    else out += {char(0xF0 | cp >> 18), char(0x80 | (cp >> 12 & 0x3F)), char(0x80 | (cp >> 6 & 0x3F)), char(0x80 | (cp & 0x3F))};
+}
+
+// Flat JSON from sheephd.py (json.dumps, ASCII): "key": "text" or "key": number. Text comes back as UTF-8
+// (json.dumps writes other characters as \uXXXX, an app's name in Japanese for one).
 bool JsonValue(const std::string &j, const char *key, std::string &out) {
     const std::string k = std::string("\"") + key + "\"";
     size_t p = j.find(k);
@@ -45,8 +60,19 @@ bool JsonValue(const std::string &j, const char *key, std::string &out) {
     out.clear();
     if (j[p] == '"') {
         for (size_t i = p + 1; i < j.size() && j[i] != '"'; i++) {
-            if (j[i] == '\\' && i + 1 < j.size()) i++;
-            out += j[i];
+            if (j[i] != '\\' || i + 1 >= j.size()) { out += j[i]; continue; }
+            const char e = j[++i];
+            if (e == 'u' && i + 4 < j.size()) {
+                unsigned cp = unsigned(strtoul(j.substr(i + 1, 4).c_str(), nullptr, 16));
+                i += 4;
+                if (cp >= 0xD800 && cp < 0xDC00 && i + 6 < j.size() && j[i + 1] == '\\' && j[i + 2] == 'u') {
+                    const unsigned lo = unsigned(strtoul(j.substr(i + 3, 4).c_str(), nullptr, 16));
+                    if (lo >= 0xDC00 && lo < 0xE000) { cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00); i += 6; }
+                }
+                AppendUtf8(out, cp);
+            } else {
+                out += e == 'n' ? '\n' : e == 't' ? '\t' : e == 'r' ? '\r' : e;
+            }
         }
         return true;
     }
@@ -56,8 +82,17 @@ bool JsonValue(const std::string &j, const char *key, std::string &out) {
     return true;
 }
 
-std::wstring Wide(const std::string &s) { return std::wstring(s.begin(), s.end()); }
+std::wstring Wide(const std::string &s) {
+    if (s.empty()) return {};
+    std::wstring w(MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), nullptr, 0), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), w.data(), int(w.size()));
+    return w;
+}
 
+std::wstring ToolsDir();
+
+// The batch's process: alive, and Python from uDream's render folder (Windows reuses ids: an old one in
+// status.json may belong to someone's own Python by now). Dev builds run the project's Python: any python.
 bool ProcessAlive(DWORD pid) {
     if (!pid) return false;
     HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
@@ -65,11 +100,23 @@ bool ProcessAlive(DWORD pid) {
     DWORD code = 0;
     wchar_t name[MAX_PATH];
     DWORD size = MAX_PATH;
-    const bool alive = GetExitCodeProcess(h, &code) && code == STILL_ACTIVE &&
-                       QueryFullProcessImageNameW(h, 0, name, &size) && _wcslwr_s(name, MAX_PATH) == 0 &&
-                       wcsstr(name, L"python");
+    bool alive = GetExitCodeProcess(h, &code) && code == STILL_ACTIVE && QueryFullProcessImageNameW(h, 0, name, &size) &&
+                 _wcslwr_s(name, MAX_PATH) == 0 && wcsstr(name, L"python");
     CloseHandle(h);
+    if (alive && !*UDREAM_TOOLS_DIR) {
+        std::wstring want = ToolsDir() + L"\\python\\python.exe";
+        _wcslwr_s(want.data(), want.size() + 1);
+        alive = want == name;
+    }
     return alive;
+}
+
+// sheephd.py holds this mutex while a batch runs, for every user on the PC (another user's batch can't be opened:
+// access denied still means it's there).
+bool BatchLockHeld() {
+    HANDLE m = OpenMutexW(SYNCHRONIZE, FALSE, L"Global\\uDreamRender");
+    if (m) { CloseHandle(m); return true; }
+    return GetLastError() == ERROR_ACCESS_DENIED;
 }
 
 std::wstring ToolsDir() {
@@ -83,14 +130,17 @@ std::wstring ToolsDir() {
 
 std::wstring RenderFile(const wchar_t *name) { return DataDir() + L"\\Render\\" + name; }
 
-// Finished dreams: gen=id=first=last.avi in Dreams.
-int CountDreams() {
+// Finished dreams: gen=id=first=last.avi in Dreams, and their size together.
+int CountDreams(unsigned long long &bytes) {
+    bytes = 0;
     WIN32_FIND_DATAW fd;
     HANDLE h = FindFirstFileW((DataDir() + L"\\Dreams\\*=*=*=*.avi").c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE) return 0;
     int n = 0;
     do {
-        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) n++;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        n++;
+        bytes += (unsigned long long(fd.nFileSizeHigh) << 32) | fd.nFileSizeLow;
     } while (FindNextFileW(h, &fd));
     FindClose(h);
     return n;
@@ -147,9 +197,14 @@ RenderStatus ReadRenderStatus() {
     RenderStatus s;
     s.ready = Exists(ToolsDir() + L"\\sheephd.py") && Exists(ToolsDir() + L"\\render-batch.cmd");
     s.paused = Exists(RenderFile(L"PAUSE"));
-    s.have = CountDreams();
+    s.have = CountDreams(s.dreamBytes);
+    ULARGE_INTEGER avail{};
+    if (GetDiskFreeSpaceExW((DataDir() + L"\\").c_str(), &avail, nullptr, nullptr)) s.freeBytes = avail.QuadPart;
     const std::string g = ReadSmallFile(RenderFile(L"GOAL"));
     if (!g.empty() && isdigit((unsigned char)g[0])) s.goal = atoi(g.c_str());
+    s.turbo = ReadSmallFile(RenderFile(L"QUALITY")).rfind("turbo", 0) == 0;
+    const std::string gpu = ReadSmallFile(RenderFile(L"GPU"));
+    if (!gpu.empty() && isdigit((unsigned char)gpu[0])) s.gpuChoice = atoi(gpu.c_str());
     const std::string j = ReadSmallFile(RenderFile(L"status.json"));
     if (j.empty()) {
         s.missing = Missing();
@@ -157,7 +212,7 @@ RenderStatus ReadRenderStatus() {
     }
     std::string v;
     if (JsonValue(j, "pid", v)) s.pid = DWORD(atol(v.c_str()));
-    s.running = ProcessAlive(s.pid);
+    s.running = BatchLockHeld() || ProcessAlive(s.pid);
     if (!s.running) s.missing = Missing();
     if (JsonValue(j, "state", v)) s.state = Wide(v);
     if (JsonValue(j, "clip", v)) s.clip = Wide(v);
@@ -169,6 +224,14 @@ RenderStatus ReadRenderStatus() {
     if (JsonValue(j, "flock", v)) s.flock = atoi(v.c_str());
     if (JsonValue(j, "eta_hours", v) && v != "null") s.etaHours = atof(v.c_str());
     if (JsonValue(j, "sec_per_frame", v) && v != "null") s.secPerFrame = atof(v.c_str());
+    if (JsonValue(j, "gpu_auto", v) && v != "null") s.gpuAuto = atoi(v.c_str());
+    if (JsonValue(j, "gpus", v)) {   // "name|name"
+        for (size_t a = 0; a <= v.size();) {
+            const size_t b = std::min(v.find('|', a), v.size());
+            if (b > a) s.gpus.push_back(Wide(v.substr(a, b - a)));
+            a = b + 1;
+        }
+    }
     return s;
 }
 
@@ -200,6 +263,10 @@ void SetRenderPaused(bool paused) {
 }
 
 void SetRenderGoal(int goal) { WriteSmallFile(RenderFile(L"GOAL"), std::to_string(goal < 0 ? 0 : goal)); }
+
+void SetRenderQuality(bool turbo) { WriteSmallFile(RenderFile(L"QUALITY"), turbo ? "turbo" : "best"); }
+
+void SetRenderGpu(int index) { WriteSmallFile(RenderFile(L"GPU"), index < 0 ? std::string("auto") : std::to_string(index)); }
 
 void StopRender() {
     DeleteFileW(RenderFile(L"PAUSE").c_str());   // a paused batch has to wake up to see STOP

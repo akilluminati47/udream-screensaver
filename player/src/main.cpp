@@ -22,11 +22,48 @@ enum class Mode { Configure, Saver, Preview, Windowed, Render };
 Mode g_mode = Mode::Configure;
 double g_start = 0;
 POINT g_mouse0{LONG_MIN, LONG_MIN};
+const wchar_t *kBlank = L"uDreamBlank";   // window property: a plain black window (no Screen), maybe with g_note
+std::wstring g_note, g_noteSmall;          // no dreams yet: what to do, shown on the black
+
+// A black window without a Screen: a screen left out (Primary only, or its Screen failed), or no dreams yet.
+void PaintBlank(HWND h, HDC dc) {
+    RECT rc;
+    GetClientRect(h, &rc);
+    FillRect(dc, &rc, HBRUSH(GetStockObject(BLACK_BRUSH)));
+    if (!g_note.empty()) {
+        const int hgt = rc.bottom - rc.top;
+        const bool tiny = hgt < 300;   // Screen Saver Settings' preview box
+        SetBkMode(dc, TRANSPARENT);
+        auto line = [&](const std::wstring &t, int size, COLORREF c, int y) {
+            HFONT f = CreateFontW(-size, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+            HGDIOBJ old = SelectObject(dc, f);
+            SetTextColor(dc, c);
+            RECT r{rc.left + size, y, rc.right - size, y + size * 3};
+            DrawTextW(dc, t.c_str(), -1, &r, DT_CENTER | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
+            SelectObject(dc, old);
+            DeleteObject(f);
+        };
+        const int big = std::max(10, hgt / (tiny ? 9 : 22));
+        line(g_note, big, RGB(0xD8, 0xDC, 0xE0), hgt / 2 - big * (tiny ? 1 : 2));
+        if (!tiny) line(g_noteSmall, big / 2, RGB(0x8A, 0x92, 0x9A), hgt / 2);
+    }
+}
 
 LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     const bool saver = g_mode == Mode::Saver;
     const double age = Now() - g_start;
     switch (m) {
+    case WM_PAINT:
+        if (GetPropW(h, kBlank)) {
+            PAINTSTRUCT ps;
+            PaintBlank(h, BeginPaint(h, &ps));
+            EndPaint(h, &ps);
+            return 0;
+        }
+        break;
+    case WM_PRINTCLIENT:   // PrintWindow: how the tests see it
+        if (GetPropW(h, kBlank)) { PaintBlank(h, HDC(w)); return 0; }
+        break;
     case WM_SETCURSOR:
         if (saver) { SetCursor(nullptr); return TRUE; }
         break;
@@ -184,6 +221,13 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     MFStartup(MF_VERSION);
     Library lib;
     lib.Scan(cfg.folders);
+    if (lib.clips.empty()) {   // a new install: say what to do instead of a black screen
+        const RenderStatus rs = ReadRenderStatus();
+        g_note = L"No dreams yet";
+        g_noteSmall = rs.running && rs.frames > 0
+                          ? Format(L"The first one is rendering: frame %d of %d.", rs.frame, rs.frames)
+                          : L"Open uDream Screensaver and press Start to render them.";
+    }
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof wc;
@@ -205,13 +249,19 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         std::wstring device;
     };
     std::vector<Win> wins;
+    std::vector<HWND> blanks;   // black windows with no Screen
     if (g_mode == Mode::Saver) {
         for (const auto &m : mons) {
-            if (cfg.primaryOnly && !m.primary) continue;
             HWND w = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, wc.lpszClassName, L"uDream", WS_POPUP,
                                      m.rc.left, m.rc.top, m.rc.right - m.rc.left, m.rc.bottom - m.rc.top,
                                      nullptr, nullptr, inst, nullptr);
-            if (w) wins.push_back({w, m.h, m.device});
+            if (!w) continue;
+            if (cfg.primaryOnly && !m.primary) {   // Primary only: the others go black, not left showing the desktop
+                SetPropW(w, kBlank, HANDLE(1));
+                blanks.push_back(w);
+            } else {
+                wins.push_back({w, m.h, m.device});
+            }
         }
         ShowCursor(FALSE);
     } else if (g_mode == Mode::Preview) {
@@ -273,17 +323,32 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     SyncClock clock;
     std::vector<std::unique_ptr<Screen>> screens;
     for (size_t k = 0; k < wins.size(); k++) {
+        if (!g_note.empty()) {   // no dreams: the note instead of a Screen
+            SetPropW(wins[k].w, kBlank, HANDLE(1));
+            blanks.push_back(wins[k].w);
+            continue;
+        }
         double hz = 60;
         ComPtr<IDXGIOutput> out;
         ComPtr<IDXGIAdapter1> ad = AdapterFor(wins[k].mon, wins[k].device, hz, out);
         auto s = std::make_unique<Screen>(cfg, lib, director, clock, int(k), k > 0, views[k]);
-        if (s->Init(wins[k].w, ad.Get(), out.Get(), hz)) screens.push_back(std::move(s));
-        else DestroyWindow(wins[k].w);
+        if (s->Init(wins[k].w, ad.Get(), out.Get(), hz)) {
+            screens.push_back(std::move(s));
+        } else if (g_mode == Mode::Saver) {   // still cover that screen
+            SetPropW(wins[k].w, kBlank, HANDLE(1));
+            blanks.push_back(wins[k].w);
+        } else {
+            DestroyWindow(wins[k].w);
+        }
     }
 
     for (auto &s : screens) {
         ShowWindow(s->hwnd, g_mode == Mode::Windowed && cfg.noActivate ? SW_SHOWNOACTIVATE : SW_SHOW);
         UpdateWindow(s->hwnd);
+    }
+    for (HWND b : blanks) {
+        ShowWindow(b, g_mode == Mode::Windowed && cfg.noActivate ? SW_SHOWNOACTIVATE : SW_SHOW);
+        UpdateWindow(b);
     }
     g_start = Now();
     GetCursorPos(&g_mouse0);
@@ -298,7 +363,7 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     while (GetMessageW(&msg, nullptr, 0, 0)) {
         if (msg.message == WM_TIMER && !msg.hwnd) {
             bool failed = std::any_of(screens.begin(), screens.end(), [](const auto &s) { return s->Failed(); });
-            if (failed || (cfg.benchSeconds > 0 && Now() - g_start >= cfg.benchSeconds) || screens.empty())
+            if (failed || (cfg.benchSeconds > 0 && Now() - g_start >= cfg.benchSeconds) || (screens.empty() && blanks.empty()))
                 PostQuitMessage(0);
             if (g_mode == Mode::Saver) {
                 LASTINPUTINFO li{sizeof li};
@@ -332,6 +397,8 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     for (auto &s : screens)
         if (IsWindow(s->hwnd)) DestroyWindow(s->hwnd);
     screens.clear();
+    for (HWND b : blanks)
+        if (IsWindow(b)) DestroyWindow(b);
     MFShutdown();
     CoUninitialize();
     CloseLog();

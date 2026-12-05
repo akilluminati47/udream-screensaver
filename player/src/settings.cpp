@@ -8,6 +8,7 @@
 #include <shobjidl.h>
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace {
 
@@ -21,7 +22,23 @@ struct State {
     bool settingGoal = false; // the goal box is being filled in by code, not typed in
     int have = -1;            // the render's dream count last tick: a new one rescans the folders
     DWORD foundAt = 0;        // GetTickCount of the last folder scan
+    std::wstring gpusKey;     // what the GPU list shows now: refilled only when it changes
+    bool goalPending = false; // the Goal was typed in and isn't written yet
+    Config opened;            // the settings as the window opened: Cancel puts them back if Preview saved
+    bool previewSaved = false;
 };
+
+const UINT_PTR kGoalTimer = 2;
+
+// The typed Goal, written for the batch (it reads it after every dream).
+void FlushGoal(HWND d, State &st) {
+    if (!st.goalPending) return;
+    KillTimer(d, kGoalTimer);
+    st.goalPending = false;
+    BOOL ok = FALSE;
+    const UINT g = GetDlgItemInt(d, IDC_GOAL, &ok, FALSE);
+    if (ok) SetRenderGoal(int(g));
+}
 
 void Fill(HWND d, int id, std::initializer_list<const wchar_t *> items, int sel) {
     for (const wchar_t *s : items) SendDlgItemMessageW(d, id, CB_ADDSTRING, 0, LPARAM(s));
@@ -55,14 +72,25 @@ bool PickFolder(HWND owner, const wchar_t *title, std::wstring &out) {
     return true;
 }
 
-void UpdateFound(HWND d) {
+// The found line; returns how many dreams.
+int UpdateFound(HWND d) {
     Library lib;
     lib.Scan(SplitFolders(Text(d, IDC_FOLDERS)));
     const int n = int(lib.clips.size()), loops = int(lib.loopOf.size());
     const std::wstring found = n ? Format(L"%d dream%s found (%d loop%s)", n, n == 1 ? L"" : L"s", loops,
                                           loops == 1 ? L"" : L"s")
-                                 : L"No dreams found there.";
+                                 : L"No dreams found there. Start, below, renders them.";
     if (Text(d, IDC_FOUND) != found) SetDlgItemTextW(d, IDC_FOUND, found.c_str());   // no flicker when unchanged
+    return n;
+}
+
+// A folder on another PC: a scan can block for seconds while it's offline, so no rescans every 5 s.
+bool AnyNetworkFolder(HWND d) {
+    for (const auto &f : SplitFolders(Text(d, IDC_FOLDERS))) {
+        if (f.rfind(L"\\\\", 0) == 0) return true;
+        if (f.size() >= 2 && f[1] == L':' && GetDriveTypeW((f.substr(0, 2) + L"\\").c_str()) == DRIVE_REMOTE) return true;
+    }
+    return false;
 }
 
 // The rate the main screen will really show (an even split of its refresh).
@@ -93,6 +121,41 @@ std::wstring Hours(double h) {
     return Format(L"%.1f days", h / 24);
 }
 
+std::wstring Size(unsigned long long bytes) {
+    const double gb = bytes / 1e9;
+    if (gb >= 10) return Format(L"%.0f GB", gb);
+    if (gb >= 1) return Format(L"%.1f GB", gb);
+    return Format(L"%.0f MB", bytes / 1e6);
+}
+
+// What the dreams take, what the goal needs and what's free (the render pauses itself below 5 GB free).
+std::wstring Storage(const RenderStatus &s) {
+    const double each = s.have > 0 ? double(s.dreamBytes) / s.have : 65e6;   // 65 MB: the average over 200 dreams
+    const int more = s.goal > s.have ? s.goal - s.have : 0;
+    const unsigned long long need = (unsigned long long)(more * each);
+    std::wstring t = s.have > 0 ? L"Dreams use " + Size(s.dreamBytes) : L"About " + Size((unsigned long long)each) + L" a dream";
+    if (more) t += (s.have > 0 ? L", about " : L", ") + Size(need) + (s.have > 0 ? L" more for the goal" : L" for the goal");
+    if (s.freeBytes) t += (more && need + 5000000000ull > s.freeBytes ? L", only " : L", ") + Size(s.freeBytes) + L" free";
+    return t + L".";
+}
+
+// The GPU list: Auto (and what it picked), then each OpenCL device the render found. One device: shown, not a choice.
+void UpdateGpus(HWND d, State &st, const RenderStatus &s) {
+    HWND c = GetDlgItem(d, IDC_GPU);
+    std::wstring key = Format(L"%d|%d", s.gpuAuto, s.gpuChoice);
+    for (const auto &g : s.gpus) key += L"|" + g;
+    if (key == st.gpusKey || SendMessageW(c, CB_GETDROPPEDSTATE, 0, 0)) return;
+    st.gpusKey = key;
+    SendMessageW(c, CB_RESETCONTENT, 0, 0);
+    const int n = int(s.gpus.size());
+    const std::wstring autoText = s.gpuAuto >= 0 && s.gpuAuto < n ? (n > 1 ? L"Auto: " : L"") + s.gpus[s.gpuAuto]
+                                                                  : std::wstring(L"Auto (the fastest)");
+    SendMessageW(c, CB_ADDSTRING, 0, LPARAM(autoText.c_str()));
+    for (const auto &g : s.gpus) SendMessageW(c, CB_ADDSTRING, 0, LPARAM(g.c_str()));
+    SendMessageW(c, CB_SETCURSEL, s.gpuChoice >= 0 && s.gpuChoice < n ? s.gpuChoice + 1 : 0, 0);
+    EnableWindow(c, n > 1);
+}
+
 void ShowGoal(HWND d, State &st, int goal) {
     st.settingGoal = true;
     if (goal >= 0) SetDlgItemInt(d, IDC_GOAL, UINT(goal), FALSE);
@@ -119,6 +182,7 @@ void UpdateRender(HWND d, State &st) {
         else if (s.paused) status = s.state == L"paused" ? L"Paused." : L"Pausing...";
         else if (s.state == L"paused") status = L"Paused: " + (s.reason.empty() ? std::wstring(L"waiting") : s.reason);
         else if (s.state == L"encoding") status = L"Encoding " + DreamName(s.clip) + L"...";
+        else if (s.state == L"testing GPUs") status = L"Testing the GPUs for the fastest...";
         else if (!s.clip.empty())
             status = Format(L"Rendering %s: frame %d of %d", DreamName(s.clip).c_str(), s.frame, s.frames);
         else status = L"Starting...";
@@ -128,6 +192,8 @@ void UpdateRender(HWND d, State &st) {
     else if (s.state.empty()) status = L"Start renders dreams in HD on your GPU.";
     else if (s.goal >= 0 && s.have >= s.goal) status = L"Goal reached.";
     else if (s.state == L"stopped" && !s.reason.empty()) status = L"Stopped: " + s.reason + L".";
+    else if (s.state != L"stopped" && s.state != L"done")   // ended without saying so: a restart, sign-out or crash
+        status = L"Stopped before it was done. Start goes on from there.";
     else status = L"Stopped.";
     SetDlgItemTextW(d, IDC_STATUS, status.c_str());
 
@@ -137,6 +203,9 @@ void UpdateRender(HWND d, State &st) {
     if (s.running && s.secPerFrame > 0) detail += Format(L" (%.1f s a frame)", s.secPerFrame);
     if (s.failed) detail += Format(L", %d failed", s.failed);
     SetDlgItemTextW(d, IDC_DETAIL, detail.c_str());
+    const std::wstring storage = Storage(s);
+    if (Text(d, IDC_STORAGE) != storage) SetDlgItemTextW(d, IDC_STORAGE, storage.c_str());
+    UpdateGpus(d, st, s);
     const int goal = std::max(1, s.goal >= 0 ? s.goal : s.have);
     SendDlgItemMessageW(d, IDC_PROGRESS, PBM_SETRANGE32, 0, goal);
     SendDlgItemMessageW(d, IDC_PROGRESS, PBM_SETPOS, std::min(s.have, goal), 0);
@@ -146,7 +215,8 @@ void UpdateRender(HWND d, State &st) {
     SetDlgItemTextW(d, IDC_GOAL_NOTE, s.flock > 0 ? Format(L"of %d dreams", s.flock).c_str() : L"dreams");
     BOOL ok = FALSE;
     const int shown = int(GetDlgItemInt(d, IDC_GOAL, &ok, FALSE));
-    if (GetFocus() != GetDlgItem(d, IDC_GOAL) && s.goal >= 0 && (!ok || shown != s.goal)) ShowGoal(d, st, s.goal);
+    if (GetFocus() != GetDlgItem(d, IDC_GOAL) && !st.goalPending && s.goal >= 0 && (!ok || shown != s.goal))
+        ShowGoal(d, st, s.goal);
 
     EnableWindow(GetDlgItem(d, IDC_START), s.ready && s.missing.empty() && !s.running && !starting);
     EnableWindow(GetDlgItem(d, IDC_PAUSE), s.running && !st.stopAt);
@@ -172,7 +242,9 @@ void Load(HWND d, State &st) {
     SendDlgItemMessageW(d, IDC_LOOPS_SPIN, UDM_SETPOS32, 0, c.loopIterations);
     SetDlgItemTextW(d, IDC_FADE, Format(L"%g", c.fadeSeconds).c_str());
     SetDlgItemTextW(d, IDC_LOG, c.logPath.c_str());
-    ShowGoal(d, st, ReadRenderStatus().goal);
+    const RenderStatus rs = ReadRenderStatus();
+    ShowGoal(d, st, rs.goal);
+    Fill(d, IDC_QUALITY, {L"Best", L"Turbo (faster)"}, rs.turbo ? 1 : 0);
     CheckDlgButton(d, IDC_AUTOSTART, st.autoStart ? BST_CHECKED : BST_UNCHECKED);
 }
 
@@ -221,21 +293,29 @@ INT_PTR CALLBACK Proc(HWND d, UINT m, WPARAM w, LPARAM l) {
             SendMessageW(d, WM_SETICON, big ? ICON_BIG : ICON_SMALL,
                          LPARAM(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, s, s, 0)));
         }
-        if (!GetParent(d))   // opened from the Start menu or desktop, not Screen Saver Settings
-            SetWindowLongPtrW(d, GWL_STYLE, GetWindowLongPtrW(d, GWL_STYLE) | WS_MINIMIZEBOX);
         Load(d, *st);
-        UpdateFound(d);
-        UpdateFpsNote(d);
-        UpdateRender(d, *st);
-        st->foundAt = GetTickCount();
-        SetTimer(d, 1, 1000, nullptr);
-        SetFocus(GetDlgItem(d, IDC_PREVIEW));   // first thing to try: see it
-        return FALSE;                           // keep that focus
+        {
+            const int found = UpdateFound(d);
+            UpdateFpsNote(d);
+            UpdateRender(d, *st);
+            st->foundAt = GetTickCount();
+            SetTimer(d, 1, 1000, nullptr);
+            // First thing to try: see them. No dreams yet (a new install): render some.
+            const bool startFirst = !found && IsWindowEnabled(GetDlgItem(d, IDC_START));
+            SetFocus(GetDlgItem(d, startFirst ? IDC_START : IDC_PREVIEW));
+        }
+        return FALSE;   // keep that focus
     case WM_TIMER:
+        if (w == kGoalTimer) {
+            FlushGoal(d, *st);
+            UpdateRender(d, *st);
+            return TRUE;
+        }
         UpdateRender(d, *st);
-        // Keep the found line current while open (new renders, copied files), but not mid-typing in the folders.
-        if (GetFocus() != GetDlgItem(d, IDC_FOLDERS) && GetTickCount() - st->foundAt >= 4500) {   // every 5th tick
-            UpdateFound(d);
+        // Keep the found line current while open (new renders, copied files), but not mid-typing in the folders
+        // and not for folders on other PCs (an offline one blocks the scan).
+        if (GetFocus() != GetDlgItem(d, IDC_FOLDERS) && GetTickCount() - st->foundAt >= 4500 && !AnyNetworkFolder(d)) {
+            UpdateFound(d);   // every 5th tick
             st->foundAt = GetTickCount();
         }
         return TRUE;
@@ -265,15 +345,25 @@ INT_PTR CALLBACK Proc(HWND d, UINT m, WPARAM w, LPARAM l) {
         case IDC_FPS:
             if (code == CBN_SELCHANGE) UpdateFpsNote(d);
             return TRUE;
-        case IDC_GOAL:   // typed or stepped: the batch reads it after each dream
-            if (code == EN_CHANGE && !st->settingGoal) {
-                BOOL ok = FALSE;
-                const UINT g = GetDlgItemInt(d, IDC_GOAL, &ok, FALSE);
-                if (ok) SetRenderGoal(int(g));
+        case IDC_QUALITY:   // like the Goal: the batch reads it before each dream
+            if (code == CBN_SELCHANGE) SetRenderQuality(Sel(d, IDC_QUALITY) == 1);
+            return TRUE;
+        case IDC_GPU:
+            if (code == CBN_SELCHANGE) {
+                SetRenderGpu(Sel(d, IDC_GPU) - 1);
                 UpdateRender(d, *st);
             }
             return TRUE;
+        case IDC_GOAL:   // typed or stepped: written once the typing stops (typing 100 isn't 1, then 10)
+            if (code == EN_CHANGE && !st->settingGoal) {
+                st->goalPending = true;
+                SetTimer(d, kGoalTimer, 700, nullptr);
+            } else if (code == EN_KILLFOCUS) {
+                FlushGoal(d, *st);
+            }
+            return TRUE;
         case IDC_START: {
+            FlushGoal(d, *st);   // a goal typed just before Start counts
             std::wstring err;
             if (StartRender(err)) st->startedAt = GetTickCount();
             else MessageBoxW(d, err.c_str(), kTitle, MB_ICONWARNING);
@@ -293,9 +383,10 @@ INT_PTR CALLBACK Proc(HWND d, UINT m, WPARAM w, LPARAM l) {
         case IDC_OPEN_LOG:
             ShellExecuteW(d, L"open", L"notepad.exe", (L"\"" + RenderLogPath() + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
             return TRUE;
-        case IDC_PREVIEW: {   // saves, then runs the screensaver on every screen
+        case IDC_PREVIEW: {   // saves, then runs the screensaver on every screen (Cancel puts the old settings back)
             if (!Collect(d, st->cfg)) return TRUE;
             SaveConfig(st->cfg);
+            st->previewSaved = true;
             wchar_t exe[MAX_PATH];
             GetModuleFileNameW(nullptr, exe, MAX_PATH);
             STARTUPINFOW si{sizeof si};
@@ -312,11 +403,14 @@ INT_PTR CALLBACK Proc(HWND d, UINT m, WPARAM w, LPARAM l) {
             if (!SaveConfig(st->cfg)) MessageBoxW(d, (L"Couldn't save " + ConfigPath()).c_str(), kTitle, MB_ICONWARNING);
             const bool a = IsDlgButtonChecked(d, IDC_AUTOSTART) == BST_CHECKED;
             if (a != st->autoStart) SetAutoStart(a);
+            FlushGoal(d, *st);
             KillTimer(d, 1);
             EndDialog(d, IDOK);
             return TRUE;
         }
-        case IDCANCEL:
+        case IDCANCEL:   // the render's Goal, Quality and GPU act at once, like Start: they stay
+            FlushGoal(d, *st);
+            if (st->previewSaved) SaveConfig(st->opened);
             KillTimer(d, 1);
             EndDialog(d, IDCANCEL);
             return TRUE;
@@ -343,7 +437,23 @@ void RunSettings(HINSTANCE inst, HWND parent) {
     EnsureConfigFile();
     State st;
     LoadConfig(st.cfg);
+    st.opened = st.cfg;
     st.autoStart = AutoStartEnabled();
-    DialogBoxParamW(inst, MAKEINTRESOURCEW(IDD_SETTINGS), IsWindow(parent) ? parent : nullptr, Proc, LPARAM(&st));
+    // On its own (Start menu, desktop) it gets a minimize box. It goes in the template, so Windows makes the window
+    // and its system menu with it: added after, the title bar's button did nothing and the taskbar's skipped the
+    // usual minimize. In Screen Saver Settings it stays a plain dialog.
+    std::vector<DWORD> tpl;
+    HRSRC res = IsWindow(parent) ? nullptr : FindResourceW(inst, MAKEINTRESOURCEW(IDD_SETTINGS), RT_DIALOG);
+    const DWORD size = res ? SizeofResource(inst, res) : 0;
+    const void *bytes = size > 16 ? LockResource(LoadResource(inst, res)) : nullptr;
+    if (bytes) {
+        tpl.resize((size + 3) / 4);
+        CopyMemory(tpl.data(), bytes, size);
+        BYTE *t = reinterpret_cast<BYTE *>(tpl.data());
+        const bool ex = reinterpret_cast<WORD *>(t)[1] == 0xFFFF;   // DLGTEMPLATEEX: the style is at byte 12
+        *reinterpret_cast<DWORD *>(t + (ex ? 12 : 0)) |= WS_MINIMIZEBOX;
+        DialogBoxIndirectParamW(inst, reinterpret_cast<LPCDLGTEMPLATEW>(t), nullptr, Proc, LPARAM(&st));
+    } else
+        DialogBoxParamW(inst, MAKEINTRESOURCEW(IDD_SETTINGS), IsWindow(parent) ? parent : nullptr, Proc, LPARAM(&st));
     CoUninitialize();
 }

@@ -22,7 +22,7 @@
   // where to look when the box is too small for the whole screen: x, y, w, h
   var F = {
     all: [0, 0, W, H], desk: [0, 0, 620, 400], smart: [370, 140, 540, 450], uac: [380, 240, 520, 330],
-    setup: [346, 110, 588, 500], set: [340, 44, 600, 660], top: [350, 50, 580, 230], render: [350, 420, 580, 280],
+    setup: [346, 110, 588, 500], set: [340, 30, 600, 695], top: [350, 34, 580, 230], render: [350, 425, 580, 240],
     time: [400, 210, 480, 260]
   };
   // the dreams: when each clip plays (P: Preview, WK: the screen saver after walking away); the demo ends with it
@@ -86,7 +86,9 @@
       return '<div class="ed"' + id(i) + at(x, y, w, 13) + "><span>" + t + '</span><i class="caret"></i>' +
         (spin ? '<i class="ud"></i>' : "") + "</div>";
     }
-    function cb(t, x, y, w) { return '<div class="cb"' + at(x, y, w, 13) + ">" + t + CHEV + "</div>"; }
+    function cb(t, x, y, w, i, c) {
+      return '<div class="cb' + (c ? " " + c : "") + '"' + id(i) + at(x, y, w, 13) + "><span>" + t + "</span>" + CHEV + "</div>";
+    }
     function pb(t, x, y, w, i, cls) { return '<div class="pb' + (cls ? " " + cls : "") + '"' + id(i) + at(x, y, w, 15) + ">" + t + "</div>"; }
     return '<div class="win set" id="d-set">' + bar("uDream Screensaver", CLOSE) + '<div class="body">' +
       gb("Dreams", 7, 4, 308, 44) +
@@ -101,16 +103,19 @@
       lt("Loop plays", 14, 151, 42) + ed("2", 58, 149, 36, "", true) + lt("Fade", 164, 151, 44) + ed("1", 210, 149, 36) +
       lt("s", 250, 151, 20) +
       lt("Log file", 14, 168, 42) + ed("", 58, 166, 250) +
-      gb("Render", 7, 192, 308, 88) +
+      gb("Render", 7, 192, 308, 116) +
       lt("Goal", 14, 206, 40) + ed("", 58, 204, 40, "d-goal", true) + lt("dreams", 104, 206, 100, "d-gnote") +
       '<div class="ck"' + at(210, 205, 98, 12) + "><i></i>Start with Windows</div>" +
-      lt("", 14, 222, 294, "d-rstat") +
-      '<div class="prog"' + at(14, 234, 294, 8) + '><i id="d-rbar"></i></div>' +
-      lt("", 14, 245, 294, "d-rdet") +
-      pb("Start", 14, 259, 56, "d-start") + pb("Pause", 74, 259, 56, "d-pause", "off") +
-      pb("Stop", 134, 259, 56, "d-stop", "off") + pb("Log", 252, 259, 56) +
-      '<div class="link"' + at(9, 285, 304, 10) + ">Dreams: artwork by Scott Draves and the <a>Electric Sheep</a> (CC BY-NC).</div>" +
-      pb("Preview", 7, 300, 56, "d-prev", "def") + pb("OK", 201, 300, 54, "d-ok") + pb("Cancel", 261, 300, 54) +
+      lt("Quality", 14, 223, 40) + cb("Best", 58, 221, 90) +
+      lt("GPU", 164, 223, 24) + cb("Auto (the fastest)", 190, 221, 118, "d-gpu", "off") +
+      lt("", 14, 239, 294, "d-stor") +
+      lt("", 14, 252, 294, "d-rstat") +
+      '<div class="prog"' + at(14, 264, 294, 8) + '><i id="d-rbar"></i></div>' +
+      lt("", 14, 275, 294, "d-rdet") +
+      pb("Start", 14, 288, 56, "d-start") + pb("Pause", 74, 288, 56, "d-pause", "off") +
+      pb("Stop", 134, 288, 56, "d-stop", "off") + pb("Log", 252, 288, 56) +
+      '<div class="link"' + at(9, 313, 304, 10) + ">Dreams: artwork by Scott Draves and the <a>Electric Sheep</a> (CC BY-NC).</div>" +
+      pb("Preview", 7, 328, 56, "d-prev") + pb("OK", 201, 328, 54, "d-ok") + pb("Cancel", 261, 328, 54) +
       "</div></div>";
   }
 
@@ -215,7 +220,7 @@
   function reset() {
     $("d-file").classList.remove("on", "sel");
     $("d-short").classList.remove("on", "sel");
-    text("d-found", "No dreams found there.");
+    text("d-found", "No dreams found there. Start, below, renders them.");
     on("d-ss", false);
     $("d-ss").dataset.page = "warn";
     cls("d-run", "pressed", false);
@@ -227,7 +232,8 @@
     cls("d-ck0", "hl", false);
     text("d-status", "");
     on("d-set", false);
-    cls("d-prev", "def", true);
+    cls("d-start", "def", true);              // no dreams yet: Start has the focus
+    cls("d-prev", "def", false);
     cls("d-ok", "def", false);
     ["d-prev", "d-ok", "d-start"].forEach(function (id) { cls(id, "pressed", false); });
     cls("d-goal", "focus", false);
@@ -288,11 +294,11 @@
   // 3. The settings, new: no dreams yet. A look round, then a Goal and Start; OK, and it renders on its own
   move(15500, 16500, ["d-found", -150]);
   at(16000, look(F.top));
-  move(17300, 18200, ["d-rstat", -150]);
+  move(17300, 18200, ["d-stor", -150]);
   at(17300, look(F.render));
   move(18900, 19600, "d-goal");
   click(19800);
-  at(19800, function () { cls("d-goal", "focus", true); cls("d-prev", "def", false); cls("d-ok", "def", true); });
+  at(19800, function () { cls("d-goal", "focus", true); cls("d-start", "def", false); cls("d-ok", "def", true); });
   at(20200, function () { goal("4"); });
   at(20450, function () { goal("40"); });
   move(20800, 21500, "d-start");
@@ -348,16 +354,28 @@
 
   E.sort(function (a, b) { return a[0] - b[0]; });
 
-  // the render, from T: the batch starts and renders the first loop (sped up). Hours later: 6 of 40, on an edge
+  // the render, from T: the batch starts and renders the first loop (sped up); the time left shows once 10 frames
+  // are in. Hours later: 6 of 40, on an edge
   function render(t) {
-    if (t < 21850) return null;
+    if (t < 21150) return null;
+    if (t < 21850) return [READY, "You have 0 of 40 dreams", 0];   // the Goal is written once typing stops
     var fps = " (3.1 s a frame)";
     if (t < R0) return ["Starting...", "You have 0 of 40 dreams", 0];
-    if (t < LATER) return ["Rendering dream 32625: frame " + Math.min(320, 1 + Math.floor((t - R0) * 0.04)) + " of 320",
-                           "You have 0 of 40 dreams, about 11 h left" + fps, 0];
+    if (t < LATER) {
+      var f = Math.min(320, 1 + Math.floor((t - R0) / 150));
+      return ["Rendering dream 32625: frame " + f + " of 320", "You have 0 of 40 dreams" + (f >= 10 ? ", about 12 h left" + fps : ""), 0];
+    }
     return ["Rendering dream 32623 \u2192 32609: frame " + (141 + Math.floor((t - LATER) / 3100)) + " of 320",
-            "You have 6 of 40 dreams, about 9 h left" + fps, 6 / 40];
+            "You have 6 of 40 dreams, about 10 h left" + fps, 6 / 40];
   }
+  // the storage line: 65 MB a dream until there are some; the Goal is written once typing stops
+  function storage(t) {
+    if (t < 21150) return "About 65 MB a dream, 240 GB free.";
+    if (t < LATER) return "About 65 MB a dream, 2.6 GB for the goal, 240 GB free.";
+    return "Dreams use 390 MB, about 2.2 GB more for the goal, 239 GB free.";
+  }
+  // one GPU: named once the render has found it, not a choice
+  function gpu(t) { return t < R0 ? "Auto (the fastest)" : "NVIDIA GeForce RTX 4060"; }
   function clock(t) {                         // 10:24; an hour and three quarters flies by; then ten minutes
     var m = 10 * 60 + 24 + (t >= 21000 ? 1 : 0);
     if (t >= TL0) m += Math.min(105, Math.floor((t - TL0) / ((TL1 - TL0) / 105)));
@@ -462,6 +480,9 @@
       text("d-rdet", r[1]);
       width($("d-rbar"), r[2]);
     } else width($("d-rbar"), 0);
+    text("d-stor", storage(T));
+    var g = $("d-gpu").firstChild, gn = gpu(T);
+    if (g.textContent !== gn) g.textContent = gn;
     text("d-clock", clock(T));
     text("d-lapse-t", clock(T));
     dream(T, force);

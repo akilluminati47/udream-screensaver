@@ -34,6 +34,19 @@ Settings: `tools\config.json` overrides CONFIG in `sheephd.py`. Now: supersample
 Without Fractorium: `tools\cpu_render_loop.py <id>` renders one loop on the CPU (≈ 1 min per 1440p frame, ~5 h).
 - 29909 done 12-01 (CPU, quality 500, ss 2): 109 MB, SSIM Y 0.967 vs its frames. ES bench 96 fps add-on / 19 stock.
 - Measuring B-frame AVIs: restamp both sides (`setpts=N/(60*TB)`) before `ssim`, or frames pair wrong (0.59).
+- **1.2.4 render (12-04):** `tools\bench_render.py` (SSIM vs the noise floor, base vs base again): ss1 is 24–42%
+  faster, ss1 + q500 45–53% (about 2×) = **Turbo** (`CONFIG["turbo"]`); fewer temporal samples change the look for
+  little; sbpctth gains nothing. Best stays ss2 q1000. One EmberAnimate call a dream (`chunk` 400; start-up is
+  1.3–1.5 s a call); Pause and Stop still act within a second (the call is ended, finished frames stay).
+- `--device` is one flat index over every OpenCL platform (not `--openclinfo`'s per-platform numbers); out of range
+  it is silently dropped. Auto with 2+ devices: each renders a test once; the pick is kept in `gpus.json` for that list.
+- `%ProgramData%\uDream\Render`: `GOAL`, `QUALITY` (best/turbo), `GPU` (auto/index), `PAUSE`, `STOP`, `gpus.json`,
+  `status.json` (+ gpus, gpu, gpu_auto, quality, eta_hours, sec_per_frame), `work\<id>\quality.txt` (a dream keeps
+  its quality). One batch a PC: mutex `Global\uDreamRender` (settings: OpenMutexW; ACCESS_DENIED also = running).
+  Keeps the PC awake (ES_SYSTEM_REQUIRED), pauses on battery and below 5 GB free; 3 failed dreams in a row stop it.
+- Settings minimize box: in the template (DialogBoxIndirectParam) when opened alone. Added after creation with
+  SetWindowLongPtr, the system menu had no Minimize, so the title bar's button did nothing and the taskbar's
+  minimize skipped the usual animation (12-04).
 
 ## What the sheep are
 - Install: `C:\Program Files (x86)\Electric Sheep` (v3.0.2), screensaver `C:\Windows\es.scr` (32-bit, 2018).

@@ -282,13 +282,14 @@ static void EndRunning()
 
 // The render (python sheephd.py, started by the settings window): asked to stop through Render\STOP, which
 // it does within a second; ended, with the jobs it started, if it hasn't after a few. Its finished frames stay.
-static void StopRender()
+// True if it was running (an update starts it again after Finish).
+static bool StopRender()
 {
     std::wstring render = DataDir() + L"\\Render";
     HANDLE f = CreateFileW((render + L"\\status.json").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE |
                            FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE)
-        return;
+        return false;
     char buf[4096] = {};
     DWORD got = 0;
     ReadFile(f, buf, sizeof(buf) - 1, &got, nullptr);
@@ -297,14 +298,15 @@ static void StopRender()
     DWORD pid = at ? (DWORD)atol(at + 6) : 0;
     HANDLE p = pid ? OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : nullptr;
     if (!p)
-        return;
+        return false;
     wchar_t name[MAX_PATH];
     DWORD n = MAX_PATH;
-    if (!QueryFullProcessImageNameW(p, 0, name, &n) || Lower(name).find(L"python") == std::wstring::npos ||
+    const std::wstring ours = Lower(InstallDir()) + L"\\render\\";   // uDream's own Python, not someone's
+    if (!QueryFullProcessImageNameW(p, 0, name, &n) || Lower(name).rfind(ours, 0) != 0 ||
         WaitForSingleObject(p, 0) == WAIT_OBJECT_0)
     {
         CloseHandle(p);   // not the render (an old pid used again), or it has ended
-        return;
+        return false;
     }
     HANDLE stop = CreateFileW((render + L"\\STOP").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     if (stop != INVALID_HANDLE_VALUE)
@@ -336,6 +338,7 @@ static void StopRender()
         DeleteFileW((render + L"\\STOP").c_str());
     }
     CloseHandle(p);
+    return true;
 }
 
 // %ProgramData%\uDream: every user's screen saver, settings window and render write here, so Users may change
@@ -454,7 +457,8 @@ static bool WriteUninstaller(const std::wstring& to)
 // ------------------------------------------------------------------ shortcuts and registry
 
 // Both shortcuts open the settings window (uDream.exe /c).
-static void Shortcut(const std::wstring& link, bool want)
+static void Shortcut(const std::wstring& link, bool want, const wchar_t* args = L"/c",
+                     const wchar_t* about = L"uDream Screensaver settings")
 {
     if (!want)
     {
@@ -466,10 +470,10 @@ static void Shortcut(const std::wstring& link, bool want)
     if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&sl))))
         return;
     sl->SetPath(exe.c_str());
-    sl->SetArguments(L"/c");
+    sl->SetArguments(args);
     sl->SetWorkingDirectory(dir.c_str());
     sl->SetIconLocation(exe.c_str(), 0);
-    sl->SetDescription(L"uDream Screensaver settings");
+    sl->SetDescription(about);
     MakeDirs(Parent(link));
     IPersistFile* pf = nullptr;
     if (SUCCEEDED(sl->QueryInterface(IID_PPV_ARGS(&pf))))
@@ -529,6 +533,7 @@ struct Progress
 };
 
 static Progress g_progress;
+static bool g_wasRendering = false;   // an update stopped the render: Finish starts it again
 
 // Returns an empty string on success, else what went wrong.
 static std::wstring DoInstall()
@@ -537,6 +542,7 @@ static std::wstring DoInstall()
     Log(L"--- install %s to %s and %s", APP_VERSION, dir.c_str(), ScrPath().c_str());
     MakeDirs(dir);
     g_progress.Say(L"Closing uDream...", 2);
+    g_wasRendering = StopRender();   // asked first, so the dream it's on keeps its frames; started again at Finish
     EndRunning();
     MakeDataDir();
 
@@ -640,6 +646,8 @@ static std::wstring DoUninstall()
     g_progress.Say(L"Closing uDream...", 5);
     StopRender();
     EndRunning();
+    DeleteTree(data + L"\\Render\\work");   // half-rendered frames, ~2 GB a dream: never worth keeping
+    Log(L"render frames %s\\Render\\work: %s", data.c_str(), Exists(data + L"\\Render\\work") ? L"FILES LEFT" : L"removed");
     RemoveEntries();
     LogDelete(L"Desktop shortcut", DesktopLink());
     LogDelete(L"Start menu entry", StartLink());
@@ -927,12 +935,24 @@ static void OpenApp()
     ShellExecuteW(nullptr, nullptr, L"explorer.exe", (L"\"" + link + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
 }
 
+// The render an update stopped, started again the same way (Explorer opens a shortcut to uDream.exe /render),
+// so it runs as the user, not as administrator.
+static void RestartRender()
+{
+    std::wstring link = DataDir() + L"\\Render\\Start render.lnk";
+    Shortcut(link, true, L"/render", L"Start the uDream render");
+    ShellExecuteW(nullptr, nullptr, L"explorer.exe", (L"\"" + link + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+    Log(L"render started again");
+}
+
 static void Finish()
 {
     Shortcut(DesktopLink(), Checked(g_check[1]));
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     if (Checked(g_check[0]))
         UseAsScreenSaver(true);
+    if (g_wasRendering && !g_uninstall)
+        RestartRender();
     if (Checked(g_check[2]))
         OpenApp();
 }

@@ -10,7 +10,7 @@ END
 
 IDI_APP ICON "app.ico"   // make_icon.py: icon\udream.svg, the GPU in tie-dye
 
-IDD_SETTINGS DIALOGEX 0, 0, 322, 320
+IDD_SETTINGS DIALOGEX 0, 0, 322, 348
 STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "uDream Screensaver"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -49,30 +49,35 @@ BEGIN
     LTEXT           "Log file", -1, 14, 168, 42, 10
     EDITTEXT        IDC_LOG, 58, 166, 250, 13, ES_AUTOHSCROLL
 
-    GROUPBOX        "Render", -1, 7, 192, 308, 88
+    GROUPBOX        "Render", -1, 7, 192, 308, 116
     LTEXT           "Goal", -1, 14, 206, 40, 10
     EDITTEXT        IDC_GOAL, 58, 204, 40, 13, ES_NUMBER
     CONTROL         "", IDC_GOAL_SPIN, UPDOWN_CLASS, UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_ARROWKEYS | UDS_AUTOBUDDY | UDS_NOTHOUSANDS, 98, 204, 10, 13
     LTEXT           "dreams", IDC_GOAL_NOTE, 104, 206, 100, 10
     CONTROL         "Start with Windows", IDC_AUTOSTART, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 210, 205, 98, 12
-    LTEXT           "", IDC_STATUS, 14, 222, 294, 10
-    CONTROL         "", IDC_PROGRESS, PROGRESS_CLASS, 0, 14, 234, 294, 8
-    LTEXT           "", IDC_DETAIL, 14, 245, 294, 10
-    PUSHBUTTON      "Start", IDC_START, 14, 259, 56, 15
-    PUSHBUTTON      "Pause", IDC_PAUSE, 74, 259, 56, 15
-    PUSHBUTTON      "Stop", IDC_STOP, 134, 259, 56, 15
-    PUSHBUTTON      "Log", IDC_OPEN_LOG, 252, 259, 56, 15
+    LTEXT           "Quality", -1, 14, 223, 40, 10
+    COMBOBOX        IDC_QUALITY, 58, 221, 90, 80, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    LTEXT           "GPU", -1, 164, 223, 24, 10
+    COMBOBOX        IDC_GPU, 190, 221, 118, 80, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    LTEXT           "", IDC_STORAGE, 14, 239, 294, 10
+    LTEXT           "", IDC_STATUS, 14, 252, 294, 10
+    CONTROL         "", IDC_PROGRESS, PROGRESS_CLASS, 0, 14, 264, 294, 8
+    LTEXT           "", IDC_DETAIL, 14, 275, 294, 10
+    PUSHBUTTON      "Start", IDC_START, 14, 288, 56, 15
+    PUSHBUTTON      "Pause", IDC_PAUSE, 74, 288, 56, 15
+    PUSHBUTTON      "Stop", IDC_STOP, 134, 288, 56, 15
+    PUSHBUTTON      "Log", IDC_OPEN_LOG, 252, 288, 56, 15
 
-    CONTROL         "Dreams: artwork by Scott Draves and the <a href=""https://electricsheep.org"">Electric Sheep</a> (CC BY-NC).", IDC_CREDIT, "SysLink", WS_TABSTOP, 9, 285, 304, 10
+    CONTROL         "Dreams: artwork by Scott Draves and the <a href=""https://electricsheep.org"">Electric Sheep</a> (CC BY-NC).", IDC_CREDIT, "SysLink", WS_TABSTOP, 9, 313, 304, 10
 
-    PUSHBUTTON      "Preview", IDC_PREVIEW, 7, 300, 56, 15
-    DEFPUSHBUTTON   "OK", IDOK, 201, 300, 54, 15
-    PUSHBUTTON      "Cancel", IDCANCEL, 261, 300, 54, 15
+    PUSHBUTTON      "Preview", IDC_PREVIEW, 7, 328, 56, 15
+    DEFPUSHBUTTON   "OK", IDOK, 201, 328, 54, 15
+    PUSHBUTTON      "Cancel", IDCANCEL, 261, 328, 54, 15
 END
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,2,3,0
- PRODUCTVERSION 1,2,3,0
+ FILEVERSION 1,2,4,0
+ PRODUCTVERSION 1,2,4,0
  FILEFLAGSMASK 0x3fL
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_APP
@@ -83,10 +88,10 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "akilluminati47"
             VALUE "FileDescription", "uDream Screensaver"
-            VALUE "FileVersion", "1.2.3"
+            VALUE "FileVersion", "1.2.4"
             VALUE "OriginalFilename", "uDream.scr"
             VALUE "ProductName", "uDream Screensaver"
-            VALUE "ProductVersion", "1.2.3"
+            VALUE "ProductVersion", "1.2.4"
             VALUE "Comments", "Fractal dreams in HD. Dreams: artwork by Scott Draves and the Electric Sheep (electricsheep.org)."
         END
     END
