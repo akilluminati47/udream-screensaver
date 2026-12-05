@@ -49,7 +49,11 @@ Without Fractorium: `tools\cpu_render_loop.py <id>` renders one loop on the CPU 
   minimize skipped the usual animation (12-04).
 - 1.2.5 (12-05): the settings send SC_MINIMIZE / SC_RESTORE to DefWindowProcW themselves. DefDlgProc calls the inner
   default without it, so mods hooking DefWindowProcW (Windhawk's Windows Animations 1.3.7) missed every dialog's
-  minimize. DefDlgProc also kept the focused control over a minimize; settings.cpp does that now (kRestoreFocus).
+  minimize. DefDlgProc also kept the focused control over a minimize; settings.cpp does that now.
+- 1.2.6 (12-05): DefDlgProc gives the saved control back once per activation (WM_ACTIVATE), then forgets it. A
+  later WM_SETFOCUS on the dialog itself (after Preview, when the saver exits) picked the first tab stop, Folders,
+  with all its text selected. The settings handle WM_SETFOCUS: back to the control that lost it, else the one
+  focused when the window was left or minimized (lastFocus), with SetFocus (no select-all).
 
 ## What the sheep are
 - Install: `C:\Program Files (x86)\Electric Sheep` (v3.0.2), screensaver `C:\Windows\es.scr` (32-bit, 2018).
