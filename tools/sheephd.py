@@ -259,7 +259,8 @@ LOG_CSV = RENDER / "render-log.csv"
 STATUS = {}
 PAUSED_REASON = "paused in uDream"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-ESTIMATE = {}   # batch: "per" = seconds a whole dream takes lately (None before the first), "left" = dreams to go
+ESTIMATE = {}   # batch: "per" = seconds a whole loop / edge takes (dream_seconds), "todo" = [(id, kind)] still to go
+ESTIMATE_WINDOW = 100   # dreams of each kind the time-left estimate averages (about a day of rendering)
 GPUS = None     # batch: the OpenCL devices, once listed
 DEVICE = "0"    # --device for the clip being rendered
 
@@ -663,11 +664,12 @@ def render_clip(c):
         if done >= 10:
             spf = max(0.01, (time.time() - t1 - paused) / done)
             kw["sec_per_frame"] = round(spf, 2)
-            left = ESTIMATE.get("left")
-            if left:
-                per = ESTIMATE.get("per") if ESTIMATE.get("quality") == quality else None
-                per = per or spf * n + 60   # 60 s: the sequence and the encode
-                kw["eta_hours"] = round((spf * (n - frame) + 60 + per * max(0, left - 1)) / 3600, 2)
+            if "todo" in ESTIMATE:   # a batch: this dream at its own pace, then the others at their kind's
+                per = ESTIMATE["per"]
+                rest = [k for sid, k in ESTIMATE["todo"] if sid != c[0]]
+                guess = spf * n + 60   # a kind with no whole dream yet: this one's pace (60 s: sequence, encode)
+                secs = spf * (n - frame) + 60 + sum(per.get(k) or guess for k in rest)
+                kw["eta_hours"] = round(secs / 3600, 2)
         status(**kw)
 
     for start in range(1, n + 1, CONFIG["chunk"]):
@@ -717,17 +719,29 @@ def render_clip(c):
     return rendered == n, (t1 - t0 - paused) + (t2 - t1) + (t3 - t2), quality
 
 
-def recent_clip_seconds(quality="best"):
-    """Average seconds per clip (render + encode) over the last few in render-log.csv, for a first estimate."""
-    log = LOG_CSV
-    if not log.exists():
-        return None
-    with log.open(newline="") as fh:   # whole clips only (rendered empty = older rows), at this quality
-        rows = [r for r in csv.DictReader(fh)
-                if r.get("render_s") and r.get("rendered") in (None, "", r["frames"])
-                and (r.get("quality") or "best") == quality][-5:]
-    secs = [float(r["sequence_s"]) + float(r["render_s"]) + float(r["encode_s"]) for r in rows]
-    return sum(secs) / len(secs) if secs else None
+def kind_of(name):
+    """loop or edge, from a dream's file name (gen=id=first=last.avi)."""
+    parts = name.rsplit(".", 1)[0].split("=")
+    return "loop" if len(parts) == 4 and parts[2] == parts[3] else "edge"
+
+
+def dream_seconds(quality="best"):
+    """Seconds a whole dream takes (sequence + render + encode, no pauses) at this quality, for the time left:
+    {"loop": s, "edge": s}, each the average of up to the last ESTIMATE_WINDOW of that kind in render-log.csv.
+    Loops and edges apart: an edge has two sheep to blend and takes ~20% longer, and the order mixes them unevenly
+    (each loop, then its edges). A kind not rendered yet borrows the other's; neither = None."""
+    secs = {"loop": [], "edge": []}
+    if LOG_CSV.exists():
+        with LOG_CSV.open(newline="") as fh:   # whole dreams only (rendered empty = older rows), at this quality
+            for r in csv.DictReader(fh):
+                try:
+                    if r.get("rendered") in (None, "", r["frames"]) and (r.get("quality") or "best") == quality:
+                        secs[kind_of(r["clip"])].append(
+                            float(r["sequence_s"]) + float(r["render_s"]) + float(r["encode_s"]))
+                except (KeyError, TypeError, ValueError):   # a row cut short (the batch ended mid-write)
+                    continue
+    avg = {k: sum(v[-ESTIMATE_WINDOW:]) / len(v[-ESTIMATE_WINDOW:]) if v else None for k, v in secs.items()}
+    return {"loop": avg["loop"] or avg["edge"], "edge": avg["edge"] or avg["loop"]}
 
 
 # ---------- check against an original video ----------
@@ -805,21 +819,23 @@ def main():
             except (OSError, ValueError):
                 return len(core)
 
-        per = {q: recent_clip_seconds(q) for q in ("best", "turbo")}   # seconds a whole dream takes lately
-        whole = {"best": [], "turbo": []}
+        tried = set()
 
         def report(**kw):
+            # Time left: the dreams still to go, in the order they'll render, each at its kind's average time.
             h, g = have(), goal()
-            left = max(0, g - h)
             q = current_quality()
-            ESTIMATE.update(per=per[q], left=left, quality=q)
+            per = dream_seconds(q)
+            todo = [c for c in pool if c[0] not in tried and not (out / clip_name(c)).exists()][:max(0, g - h)]
+            ESTIMATE.update(per=per, todo=[(c[0], "loop" if c[1] == c[2] else "edge") for c in todo])
+            eta = sum(per["loop" if c[1] == c[2] else "edge"] for c in todo) if todo and per["loop"] else None
             status(have=h, goal=g, core=len(core), flock=len(pool), done=h, total=g,
-                   eta_hours=round(per[q] * left / 3600, 2) if per[q] and left else None, **kw)
+                   eta_hours=round(eta / 3600, 2) if eta else None, **kw)
             return h, g
 
         h, g = report(state="rendering", failed=0, clip="", reason="", started=round(time.time()))
         print(f"have {h} dreams, goal {g} ({time.strftime('%Y-%m-%d %H:%M')})", flush=True)
-        rendered, failed, in_a_row, tried = 0, 0, 0, set()
+        rendered, failed, in_a_row = 0, 0, 0
         while True:
             stop_if_asked()
             h, g = report()
@@ -830,12 +846,9 @@ def main():
             tried.add(c[0])
             print(f"[{h + 1}/{g}]", end="")
             try:
-                full, secs, q = render_clip(c)
+                render_clip(c)   # its row in render-log.csv feeds the next estimate (whole dreams only)
                 rendered += 1
                 in_a_row = 0
-                if full:   # working time of clips rendered start to end (a resumed one would look quick)
-                    whole[q].append(secs)
-                    per[q] = sum(whole[q][-5:]) / len(whole[q][-5:])
             except Stopped:
                 stop_if_asked()
             except Exception as e:
