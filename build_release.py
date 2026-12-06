@@ -1,6 +1,9 @@
 """Builds the Windows download: dist/uDream-Setup.exe
 
-    python build_release.py
+    python build_release.py [--keep-bundle]
+
+--keep-bundle: reuse build/render as it is, with only sheephd.py, render-batch.cmd and config.json copied in again
+from tools/ (for a PC without what make_bundle.py packs: C:\\Python314, Fractorium, MSYS's license texts).
 
 The player is built 64-bit (player/build.ps1 -Release), packed with the render tools (tools/make_bundle.py:
 the render with its own Python, Fractorium and ffmpeg, so Start needs nothing else), the credits and the
@@ -132,8 +135,16 @@ def main():
     DIST.mkdir(exist_ok=True)
     print(f"uDream {VERSION}: building the player ...")
     powershell(f"& '{HERE / 'player' / 'build.ps1'}' -Release")
-    print("bundling the render tools ...")
-    subprocess.run([sys.executable, "-I", str(HERE / "tools" / "make_bundle.py")], check=True)
+    bundle = HERE / "build" / "render"
+    if "--keep-bundle" in sys.argv:
+        if not (bundle / "python" / "python.exe").exists() or not (bundle / "fractorium").is_dir():
+            die(f"--keep-bundle: no complete bundle in {bundle} (run tools/make_bundle.py once)")
+        print("render tools: the bundle in build/render, with the render's own files from tools/ ...")
+        for n in ("sheephd.py", "render-batch.cmd", "config.json"):
+            shutil.copy2(HERE / "tools" / n, bundle / n)
+    else:
+        print("bundling the render tools ...")
+        subprocess.run([sys.executable, "-I", str(HERE / "tools" / "make_bundle.py")], check=True)
     raw, packed = pack(payload())
     stub = build_stub()
     head = stub.read_bytes()

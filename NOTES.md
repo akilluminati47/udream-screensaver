@@ -44,11 +44,14 @@ Without Fractorium: `tools\cpu_render_loop.py <id>` renders one loop on the CPU 
   `status.json` (+ gpus, gpu, gpu_auto, quality, eta_hours, sec_per_frame), `work\<id>\quality.txt` (a dream keeps
   its quality). One batch a PC: mutex `Global\uDreamRender` (settings: OpenMutexW; ACCESS_DENIED also = running).
   Keeps the PC awake (ES_SYSTEM_REQUIRED), pauses on battery and below 5 GB free; 3 failed dreams in a row stop it.
-- ETA (12-06, `dream_seconds`): each dream still to go, in render order, at its kind's average whole-dream time
+- 1.2.7 (12-06) ETA (`dream_seconds`): each dream still to go, in render order, at its kind's average whole-dream time
   (sequence + render + encode) over up to the last 100 loops / 100 edges in `render-log.csv` at the next Quality; the
   one rendering at its own pace. Was the last 5 dreams of any kind × dreams left: a goal raised to 420 after 3 quick
   dreams showed 28 h for a real ~34 h. 5080, best: loop 4.4 min, edge 5.2. Backtest on 101 dreams (next 30 each
   time): mean error 6.5% → 3.1%, worst over +17% → +6%.
+- Built on the new PC (12-06): `tools\msvc-env.ps1` takes the newest MSVC and SDK installed (VS 2026 Build Tools,
+  `winget install Microsoft.VisualStudio.BuildTools`, VCTools workload). `build_release.py --keep-bundle` reuses
+  `build\render` (make_bundle.py's sources, C:\Python314, Fractorium and MSYS, are on the old PC only).
 - Settings minimize box: in the template (DialogBoxIndirectParam) when opened alone. Added after creation with
   SetWindowLongPtr, the system menu had no Minimize, so the title bar's button did nothing and the taskbar's
   minimize skipped the usual animation (12-04).
