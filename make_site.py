@@ -213,7 +213,7 @@ def discord_embed(page):
             button("Website", SITE),
             button("GitHub", GITHUB),
             button("GitLab", GITLAB),
-            button("guns.lol", "https://guns.lol/akilluminati47")]},
+            button("Links", "https://links.akilluminati47.pages.dev")]},
         {"type": 10, "content": f"Version {version()}."},
     ]}}
     text = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")

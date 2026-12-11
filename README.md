@@ -86,4 +86,4 @@ Bundled for rendering, each with its license (see [CREDITS.txt](CREDITS.txt)):
 
 Code: MIT, see [LICENSE](LICENSE). Not made by or affiliated with the Electric Sheep.
 
-Made by [akilluminati47](https://guns.lol/akilluminati47).
+Made by [akilluminati47](https://links.akilluminati47.pages.dev).
